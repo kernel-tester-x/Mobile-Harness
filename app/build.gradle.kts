@@ -36,6 +36,7 @@ fun buildConfigString(value: String): String =
 android {
     namespace = "com.jarves.mh"
     compileSdk = 36
+    ndkVersion = providers.gradleProperty("mhNdkVersion").orNull ?: "28.2.13676358"
 
     signingConfigs {
         if (hasUploadSigning) {
@@ -70,6 +71,7 @@ android {
         providers.gradleProperty("appVersionName").orNull?.let { versionName = it }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk.abiFilters += "arm64-v8a"
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField("boolean", "IS_PLAY_BUILD", playBuild.toString())
@@ -119,6 +121,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions.jvmTarget = "17"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
