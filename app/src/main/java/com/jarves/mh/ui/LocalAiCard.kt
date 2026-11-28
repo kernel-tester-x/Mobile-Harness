@@ -2,23 +2,16 @@ package com.jarves.mh.ui
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.Settings
-import androidx.compose.material.icons.filled.Delete
-import android.media.MediaScannerConnection
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -30,39 +23,96 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jarves.mh.model.ProviderKind
 import com.jarves.mh.model.ProviderProfile
-import com.jarves.mh.runtime.AppLogExporter
+import com.jarves.mh.runtime.LocalEnginePhase
+import com.jarves.mh.runtime.LocalLlmEngineState
 import com.jarves.mh.runtime.LocalLlmService
 import com.jarves.mh.runtime.LocalModelManager
 import com.jarves.mh.runtime.LocalModelPreset
-import kotlinx.coroutines.*
+import com.jarves.mh.ui.theme.ExpressiveMonoFontFamily
+import com.jarves.mh.ui.theme.PocketGreen
+import com.jarves.mh.ui.theme.PocketOrange
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
 private val cardShape = RoundedCornerShape(28.dp)
-private val pillShape = RoundedCornerShape(50)
+private val pillShape = CircleShape
 
 data class BgDownloadState(
     val activeId: String? = null,
@@ -121,7 +171,7 @@ object LocalBgDownloader {
                             }
                         }
                     }
-                    if (isActive) {
+                    if (isActive && part.exists() && part.length() > 0L) {
                         if (finalFile.exists()) finalFile.delete()
                         part.renameTo(finalFile)
                         MediaScannerConnection.scanFile(context, arrayOf(finalFile.absolutePath), null, null)
@@ -141,22 +191,6 @@ object LocalBgDownloader {
     }
 }
 
-data class EngineLiveUi(val alive: Boolean = false, val model: String? = null, val starting: Boolean = false)
-
-object LocalEngineLiveState {
-    val state = MutableStateFlow(EngineLiveUi())
-    suspend fun refresh(startingOverride: Boolean? = null) {
-        val ok = probeHealth()
-        val model = if (ok) probeRunningModel() else null
-        val prev = state.value
-        state.value = EngineLiveUi(
-            alive = ok,
-            model = model ?: if (ok) prev.model else null,
-            starting = if (ok) false else (startingOverride ?: prev.starting),
-        )
-    }
-}
-
 private fun detectQuant(name: String): String {
     val m = Regex("(I?Q\\d+_[A-Z0-9_]+|F16|BF16)", RegexOption.IGNORE_CASE).find(name)
     return m?.value?.uppercase() ?: "GGUF"
@@ -168,28 +202,44 @@ private fun ramFitLabel(bytes: Long, ramGb: Double): String {
     return if (ramGb >= needed + 0.8) "Fits RAM" else if (ramGb >= needed - 0.5) "Tight Fit" else "Heavy"
 }
 
-private suspend fun probeHealth(): Boolean = withContext(Dispatchers.IO) {
-    try {
-        val c = URL("http://127.0.0.1:8080/health").openConnection() as HttpURLConnection
-        c.connectTimeout = 800
-        c.readTimeout = 800
-        c.responseCode == 200
-    } catch (_: Exception) {
-        false
+/**
+ * Imports a GGUF model safely using a `.part` staging file and `0 B` guard so
+ * failed or empty SAF reads never overwrite or leave corrupt 0-byte `.gguf` files.
+ */
+private suspend fun importGgufWithGuard(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {
+    var name = "imported-model.gguf"
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (idx >= 0 && c.moveToFirst()) {
+            name = c.getString(idx)?.takeIf { it.isNotBlank() } ?: name
+        }
     }
-}
-
-private suspend fun probeRunningModel(): String? = withContext(Dispatchers.IO) {
+    val safeName = name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+    val dir = LocalModelManager.modelsDir(context)
+    val part = File(dir, "$safeName.part")
+    val dst = File(dir, safeName)
     try {
-        val c = URL("http://127.0.0.1:8080/v1/models").openConnection() as HttpURLConnection
-        c.connectTimeout = 800
-        c.readTimeout = 800
-        if (c.responseCode != 200) return@withContext null
-        val body = c.inputStream.bufferedReader().readText()
-        val id = org.json.JSONObject(body).optJSONArray("data")?.optJSONObject(0)?.optString("id").orEmpty()
-        id.substringAfterLast('/').removeSuffix(".gguf").ifBlank { null }
-    } catch (_: Exception) {
-        null
+        val input = context.contentResolver.openInputStream(uri) ?: error("Could not read selected file")
+        var totalBytes = 0L
+        input.use { src ->
+            FileOutputStream(part, false).buffered(1024 * 1024).use { out ->
+                val buf = ByteArray(1024 * 1024)
+                while (true) {
+                    val read = src.read(buf)
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    totalBytes += read
+                }
+            }
+        }
+        check(totalBytes > 0L && part.length() > 0L) { "Selected file is 0 B or empty" }
+        if (dst.exists()) dst.delete()
+        check(part.renameTo(dst)) { "Failed to finalize imported model" }
+        MediaScannerConnection.scanFile(context, arrayOf(dst.absolutePath), null, null)
+        dst
+    } catch (t: Throwable) {
+        part.delete()
+        throw t
     }
 }
 
@@ -214,6 +264,18 @@ private fun applyLocalModel(
 }
 
 @Composable
+internal fun localEngineStatusTokens(engineState: LocalLlmEngineState): Triple<String, Color, Boolean> {
+    return when (engineState.phase) {
+        LocalEnginePhase.READY -> Triple("Ready", PocketGreen, false)
+        LocalEnginePhase.STARTING -> Triple("Starting", MaterialTheme.colorScheme.primary, true)
+        LocalEnginePhase.LOADING -> Triple("Loading", MaterialTheme.colorScheme.primary, true)
+        LocalEnginePhase.STOPPING -> Triple("Stopping", PocketOrange, true)
+        LocalEnginePhase.ERROR -> Triple("Error", MaterialTheme.colorScheme.error, false)
+        LocalEnginePhase.IDLE -> Triple("Idle", MaterialTheme.colorScheme.onSurfaceVariant, false)
+    }
+}
+
+@Composable
 fun LocalAiCard(
     context: Context,
     provider: ProviderProfile,
@@ -221,47 +283,69 @@ fun LocalAiCard(
     scope: CoroutineScope,
 ) {
     val dlState by LocalBgDownloader.state.collectAsState()
+    val engineState by LocalLlmService.engineState.collectAsStateWithLifecycle()
+    val resumeTick = rememberOnResumeTick()
+
     var filter by rememberSaveable { mutableStateOf("All") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var hfResults by remember { mutableStateOf<List<LocalModelPreset>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     var localStatusMsg by remember { mutableStateOf("") }
-    var serverAlive by remember { mutableStateOf(false) }
-    var runningModelName by remember { mutableStateOf<String?>(null) }
     var filesTick by remember { mutableIntStateOf(0) }
     var pendingDeleteFile by remember { mutableStateOf<File?>(null) }
+    var showDiscovery by rememberSaveable { mutableStateOf(true) }
+    var loadElapsedSeconds by remember { mutableIntStateOf(0) }
     val clipboard = LocalClipboardManager.current
 
+    val allFilesGranted = remember(resumeTick, filesTick) {
+        Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+    }
     val ramGb = remember { LocalModelManager.getTotalRamGb(context) }
-    val freeGb = remember(filesTick) { LocalModelManager.getFreeStorageGb(context) }
-    val downloadedFiles = remember(filesTick, dlState.activeId, dlState.progressPct) {
-        LocalModelManager.listDownloadedModels(context)
+    val freeGb = remember(filesTick, resumeTick) { LocalModelManager.getFreeStorageGb(context) }
+    val downloadedFiles = remember(filesTick, resumeTick, dlState.activeId, dlState.progressPct) {
+        LocalModelManager.listDownloadedModels(context).filter { it.length() > 0L && !it.name.endsWith(".part") }
     }
 
-    LaunchedEffect(dlState.activeId, localStatusMsg, filesTick) {
-        serverAlive = probeHealth()
+    // Reconcile state cleanly on enter & when returning to the app
+    LaunchedEffect(resumeTick, filesTick) {
+        LocalLlmService.syncWithHealth(context)
+    }
+
+    // Live elapsed timer during model load
+    LaunchedEffect(engineState.phase, engineState.startedAtMillis) {
+        if (engineState.isStartingOrLoading && engineState.startedAtMillis > 0L) {
+            while (true) {
+                loadElapsedSeconds = ((System.currentTimeMillis() - engineState.startedAtMillis) / 1000L).toInt().coerceAtLeast(0)
+                delay(1000)
+            }
+        } else {
+            loadElapsedSeconds = engineState.loadDurationSeconds
+        }
+    }
+
+    val serverReady = engineState.phase == LocalEnginePhase.READY
+    val serverBusyLoading = engineState.isStartingOrLoading
+    val serverStopping = engineState.phase == LocalEnginePhase.STOPPING
+    val (statusLabel, statusDotColor, statusPulse) = localEngineStatusTokens(engineState)
+    val heroAccent by animateColorAsState(statusDotColor, animationSpec = tween(220), label = "localHeroAccent")
+
+    val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        filesTick++
+        scope.launch { LocalLlmService.syncWithHealth(context) }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             localStatusMsg = "Importing AI model to Downloads..."
-            val importedRes = withContext(Dispatchers.IO) { runCatching {
-                var name = "imported-model.gguf"
-                context.contentResolver.query(uri, null, null, null, null)?.use { c ->
-                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0 && c.moveToFirst()) name = c.getString(idx)
-                }
-                val dst = File(LocalModelManager.modelsDir(context), name)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    dst.outputStream().use { output -> input.copyTo(output, 1024 * 1024) }
-                }
-                MediaScannerConnection.scanFile(context, arrayOf(dst.absolutePath), null, null)
-                dst
-            } }
+            val importedRes = runCatching { importGgufWithGuard(context, uri) }
             filesTick++
-            importedRes.onSuccess { dst -> applyLocalModel(context, provider, onSaveProvider, scope, dst) { localStatusMsg = it } }.onFailure { localStatusMsg = "Import failed: ${it.message}" }
+            importedRes.onSuccess { dst ->
+                applyLocalModel(context, provider, onSaveProvider, scope, dst) { localStatusMsg = it }
+            }.onFailure {
+                localStatusMsg = "Import failed: ${it.message}"
+            }
         }
     }
 
@@ -278,181 +362,657 @@ fun LocalAiCard(
         }
     }
 
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = if (serverAlive) Color(0xFF13263B) else Color(0xFF141821),
-            border = BorderStroke(1.dp, if (serverAlive) Color(0xFF38BDF8) else Color(0xFF28354D)),
-            modifier = Modifier.fillMaxWidth(),
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // ── 1. Top Engine Hero & Model & Access Summary ──
+        ExpressiveHeroCard(
+            accent = if (engineState.phase == LocalEnginePhase.IDLE) MaterialTheme.colorScheme.primary else heroAccent,
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                modifier = Modifier
+                    .padding(18.dp)
+                    .animateContentSize(spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioNoBouncy)),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Surface(shape = pillShape, color = if (serverAlive) Color(0xFF143529) else Color(0xFF1E293B)) {
-                    Text(
-                        if (serverAlive) "● Running" else "○ Idle",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (serverAlive) Color(0xFF81C995) else Color(0xFF94A3B8),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (serverAlive) (runningModelName ?: "Offline AI") else "No model running",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        color = Color(0xFFF8FAFC),
-                        maxLines = 1,
-                    )
-                    Text(
-                        String.format("%.1f GB RAM · %.1f GB free", ramGb, freeGb),
-                        fontSize = 11.sp,
-                        color = Color(0xFF94A3B8),
-                    )
-                }
-                if (serverAlive) {
-                    Button(
-                        onClick = {
-                            LocalLlmService.stop(context)
-                            serverAlive = false
-                            runningModelName = null
-                            localStatusMsg = "Stopped offline AI."
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = when (engineState.phase) {
+                            LocalEnginePhase.READY -> PocketGreen.copy(alpha = 0.16f)
+                            LocalEnginePhase.ERROR -> MaterialTheme.colorScheme.errorContainer
+                            else -> MaterialTheme.colorScheme.primaryContainer
                         },
-                        shape = pillShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF451A1A), contentColor = Color(0xFFF28B82)),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    ) { Text("Kill", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-                }
-            }
-        }
-        Column {
-            Text("Local AI Gallery", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(
-                String.format("%.1f GB RAM · %.1f GB free · %s", ramGb, freeGb, if (serverAlive) "Running: ${runningModelName ?: "Offline AI"}" else "Engine Idle"),
-                fontSize = 12.sp,
-                color = if (serverAlive) Color(0xFF81C995) else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(
-                shape = cardShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                modifier = Modifier.weight(1f).clickable { picker.launch(arrayOf("*/*")) },
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("Import AI", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color(0xFFA8C7FA))
-                    Text("Load .gguf & auto-start", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Surface(
-                shape = cardShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                modifier = Modifier.weight(1f).clickable {
-                    if (serverAlive) {
-                        LocalLlmService.stop(context)
-                        serverAlive = false
-                        localStatusMsg = "Local AI engine stopped."
-                    } else {
-                        val active = downloadedFiles.firstOrNull { it.absolutePath == provider.model } ?: downloadedFiles.firstOrNull()
-                        if (active != null) {
-                            applyLocalModel(context, provider, onSaveProvider, scope, active) { localStatusMsg = it }
-                        } else {
-                            localStatusMsg = "Download or import a model first."
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (serverBusyLoading || serverStopping) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.4.dp,
+                                    color = statusDotColor,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Memory,
+                                    contentDescription = null,
+                                    tint = when (engineState.phase) {
+                                        LocalEnginePhase.READY -> PocketGreen
+                                        LocalEnginePhase.ERROR -> MaterialTheme.colorScheme.onErrorContainer
+                                        else -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    },
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
                     }
-                },
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Model & access",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        val sub = when (engineState.phase) {
+                            LocalEnginePhase.READY -> {
+                                val ramPart = if (engineState.ramRssMb > 0) " · ${engineState.ramRssMb} MB RAM" else ""
+                                "${engineState.modelName.ifBlank { "Offline AI active" }}$ramPart"
+                            }
+                            LocalEnginePhase.STARTING -> "Starting ${engineState.modelName} · ${loadElapsedSeconds}s"
+                            LocalEnginePhase.LOADING -> {
+                                val ramPart = if (engineState.ramRssMb > 0) " · ${engineState.ramRssMb} MB" else ""
+                                "Loading ${engineState.modelName} · ${loadElapsedSeconds}s$ramPart"
+                            }
+                            LocalEnginePhase.STOPPING -> "Stopping engine…"
+                            LocalEnginePhase.ERROR -> engineState.errorMessage ?: "Engine stopped unexpectedly"
+                            LocalEnginePhase.IDLE -> "Local GGUF Engine · 127.0.0.1:8080"
+                        }
+                        Text(
+                            text = sub,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = ExpressiveMonoFontFamily,
+                            color = when (engineState.phase) {
+                                LocalEnginePhase.READY -> PocketGreen
+                                LocalEnginePhase.ERROR -> MaterialTheme.colorScheme.error
+                                LocalEnginePhase.STARTING, LocalEnginePhase.LOADING -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ExpressiveStatusPill(
+                        label = statusLabel,
+                        dotColor = statusDotColor,
+                        pulse = statusPulse,
+                    )
+                }
+
+                // Live loading telemetry bar & log output so users never double-tap while loading
+                if (serverBusyLoading || serverStopping) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LinearProgressIndicator(
+                            color = statusDotColor,
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        )
+                        if (engineState.lastLogLine.isNotBlank()) {
+                            Text(
+                                text = engineState.lastLogLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = ExpressiveMonoFontFamily,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val activeOrFirst = downloadedFiles.firstOrNull { it.absolutePath == provider.model } ?: downloadedFiles.firstOrNull()
+                    when {
+                        serverReady -> {
+                            Button(
+                                onClick = {
+                                    LocalLlmService.stop(context)
+                                    localStatusMsg = "Stopped local AI engine."
+                                },
+                                shape = pillShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                ),
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) {
+                                Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Stop Engine", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        serverBusyLoading -> {
+                            OutlinedButton(
+                                onClick = {
+                                    LocalLlmService.stop(context)
+                                    localStatusMsg = "Cancelled model load."
+                                },
+                                shape = pillShape,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Cancel Load", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        else -> {
+                            Button(
+                                enabled = !serverStopping,
+                                onClick = {
+                                    if (activeOrFirst != null) {
+                                        applyLocalModel(context, provider, onSaveProvider, scope, activeOrFirst) { localStatusMsg = it }
+                                    } else {
+                                        localStatusMsg = "Download or import a .gguf model first."
+                                    }
+                                },
+                                shape = pillShape,
+                                modifier = Modifier.weight(1f).height(48.dp),
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (engineState.phase == LocalEnginePhase.ERROR) "Retry Start" else "Start Engine",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { picker.launch(arrayOf("*/*")) },
+                        shape = pillShape,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) {
+                        Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import AI", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
+                Text(
+                    text = buildString {
+                        append(String.format("%.1f GB RAM · %.1f GB free · %d models", ramGb, freeGb, downloadedFiles.size))
+                        if (serverReady && engineState.ctxSize > 0) append(" · ctx ${engineState.ctxSize}")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = ExpressiveMonoFontFamily,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (!allFilesGranted) {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                storageLauncher.launch(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                        Uri.parse("package:${context.packageName}"),
+                                    ),
+                                )
+                            }
+                        },
+                        shape = pillShape,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    ) {
+                        Text("Grant All Files Access (Required for Downloads)")
+                    }
+                }
+
+                if (engineState.phase == LocalEnginePhase.ERROR && !engineState.errorMessage.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = engineState.errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                } else if (localStatusMsg.isNotEmpty() && !serverBusyLoading) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = localStatusMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                // Downloaded / Imported Models inside the Top Model & Access card
+                if (downloadedFiles.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "No downloaded GGUF models yet. Import a .gguf file or download one below.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        downloadedFiles.forEach { file ->
+                            val isSelected = provider.model == file.absolutePath
+                            val isLoadedInEngine = engineState.modelPath == file.absolutePath
+                            val modelRunning = isLoadedInEngine && serverReady
+                            val modelLoading = isLoadedInEngine && serverBusyLoading
+                            val sizeGb = file.length() / (1024.0 * 1024.0 * 1024.0)
+                            val quant = detectQuant(file.name)
+                            val fit = ramFitLabel(file.length(), ramGb)
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        modelRunning -> PocketGreen.copy(alpha = 0.75f)
+                                        isSelected -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                    },
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            text = file.nameWithoutExtension,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = String.format("%.2f GB · %s · %s", sizeGb, quant, fit),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontFamily = ExpressiveMonoFontFamily,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    when {
+                                        modelRunning -> {
+                                            ExpressiveStatusPill(label = "Running", dotColor = PocketGreen)
+                                        }
+                                        modelLoading -> {
+                                            ExpressiveStatusPill(
+                                                label = "Loading…",
+                                                dotColor = MaterialTheme.colorScheme.primary,
+                                                pulse = true,
+                                            )
+                                        }
+                                        isSelected -> {
+                                            ExpressiveStatusPill(
+                                                label = "Selected",
+                                                dotColor = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        else -> {
+                                            IconButton(
+                                                onClick = { pendingDeleteFile = file },
+                                                modifier = Modifier.minimumInteractiveComponentSize(),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Delete ${file.name}",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                )
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    applyLocalModel(context, provider, onSaveProvider, scope, file) { localStatusMsg = it }
+                                                },
+                                                shape = pillShape,
+                                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                            ) {
+                                                Text("Use", style = MaterialTheme.typography.labelLarge)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── 2. Direct Local Chat ──
+        LocalChatCard(
+            scope = scope,
+            engineOnline = serverReady,
+            isLoading = serverBusyLoading,
+            modelLabel = engineState.modelName,
+        )
+
+        // ── 3. Mi Band / Vela Skills Quick Installer ──
+        ExpressiveTonalCard(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            cornerRadius = 24.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.padding(14.dp)) {
+                Column(Modifier.weight(1f)) {
                     Text(
-                        if (serverAlive) "Stop Engine" else "Start Engine",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        color = if (serverAlive) Color(0xFFF28B82) else Color(0xFF81C995),
+                        text = "Mi Band 10 / Vela QuickApp Skills",
+                        style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
-                        if (serverAlive) "127.0.0.1:8080 · 12K q8_0" else "Tap to start offline AI",
-                        fontSize = 11.sp,
+                        text = "Project-scoped skill installer",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-        }
-
-        LocalChatCard(scope = scope, engineOnline = serverAlive)
-
-        Surface(
-            shape = cardShape,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Mi Band 10 / Vela QuickApp Skills", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Text("Project-scoped skill installer", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = {
-                    clipboard.setText(AnnotatedString(LocalModelManager.miBandSkillCommand()))
-                    localStatusMsg = "Copied Mi Band 10 skill installer!"
-                }) { Text("Copy") }
-            }
-        }
-
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Model & access", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { picker.launch(arrayOf("*/*")) }, shape = pillShape) { Text("+ Import AI") }
-        }
-        if (downloadedFiles.isEmpty()) {
-            Surface(shape = cardShape, color = Color(0xFF101726), modifier = Modifier.fillMaxWidth()) {
-                Text("No downloaded models yet. Search or pick one below.", fontSize = 12.sp, color = Color(0xFF94A3B8), modifier = Modifier.padding(16.dp))
-            }
-        } else {
-            downloadedFiles.forEach { file ->
-                val isActive = provider.model == file.absolutePath
-                val sizeGb = file.length() / (1024.0 * 1024.0 * 1024.0)
-                val quant = detectQuant(file.name)
-                val fit = ramFitLabel(file.length(), ramGb)
-                Surface(
-                    shape = cardShape,
-                    color = if (isActive) Color(0xFF15253B) else Color(0xFF101726),
-                    border = BorderStroke(1.2.dp, if (isActive) Color(0xFF38BDF8) else Color(0xFF28354D)),
-                    modifier = Modifier.fillMaxWidth(),
+                OutlinedButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(LocalModelManager.miBandSkillCommand()))
+                        localStatusMsg = "Copied Mi Band 10 skill installer!"
+                    },
+                    shape = pillShape,
                 ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(file.nameWithoutExtension, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFFF8FAFC))
-                            Text(String.format("%.2f GB · %s · %s", sizeGb, quant, fit), fontSize = 12.sp, color = Color(0xFF94A3B8))
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
+        // ── 4. Local AI Gallery / Model Discovery ──
+        ExpressiveTonalCard(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            cornerRadius = 28.dp,
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showDiscovery = !showDiscovery }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Discover & Search Models",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Curated GGUF presets & Hugging Face search",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = if (showDiscovery) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (showDiscovery) "Collapse" else "Expand",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showDiscovery,
+                    enter = fadeIn(tween(180)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+                    exit = fadeOut(tween(140)) + shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf("All", "Downloaded", "Censored", "Uncensored", "Fast 4-6GB").forEach { tag ->
+                                FilterChip(
+                                    selected = filter == tag,
+                                    onClick = { filter = tag },
+                                    label = { Text(tag, style = MaterialTheme.typography.labelMedium) },
+                                    shape = pillShape,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    ),
+                                )
+                            }
                         }
-                        if (isActive) {
-                            Surface(shape = pillShape, color = Color(0xFF143529)) {
-                                Text("Active", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF81C995), modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                            }
-                        } else {
-                            IconButton(onClick = { pendingDeleteFile = file }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFF28B82))
-                            }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search Hugging Face GGUF…", style = MaterialTheme.typography.bodySmall) },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(20.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
                             Button(
-                                onClick = { applyLocalModel(context, provider, onSaveProvider, scope, file) { localStatusMsg = it } },
+                                onClick = {
+                                    searching = true
+                                    scope.launch {
+                                        hfResults = runCatching { LocalModelManager.searchHuggingFaceGguf(searchQuery) }.getOrDefault(emptyList())
+                                        searching = false
+                                    }
+                                },
                                 shape = pillShape,
-                                modifier = Modifier.height(44.dp),
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                            ) { Text("Use", fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                                modifier = Modifier.height(50.dp),
+                            ) {
+                                Text(if (searching) "…" else "Search", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+
+                        allModels.forEach { preset ->
+                            val targetFile = File(LocalModelManager.modelsDir(context), preset.filename)
+                            val isDownloaded = targetFile.exists() && targetFile.length() > 10_000_000L
+                            val isDownloading = dlState.activeId == preset.id
+                            val isLoadedPreset = engineState.modelPath == targetFile.absolutePath
+                            val isExpanded = expandedId == preset.id
+                            val (compat, compatArgb) = LocalModelManager.compatibilityLabel(ramGb, preset)
+
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isDownloaded) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateContentSize(spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioNoBouncy)),
+                            ) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clickable { expandedId = if (isExpanded) null else preset.id },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Text(
+                                                    text = preset.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.weight(1f, fill = false),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = if (preset.uncensored) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                                ) {
+                                                    Text(
+                                                        text = if (preset.uncensored) "Uncensored" else "Standard",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (preset.uncensored) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "${preset.sizeLabel} · $compat",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = ExpressiveMonoFontFamily,
+                                                color = Color(compatArgb),
+                                            )
+                                            Text(
+                                                text = preset.reviewNote,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+
+                                    if (isDownloading) {
+                                        LinearProgressIndicator(
+                                            progress = { dlState.progressPct / 100f },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = "${dlState.progressPct}% · ${dlState.statusMsg}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = ExpressiveMonoFontFamily,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            TextButton(onClick = { LocalBgDownloader.cancel() }) {
+                                                Text("Cancel", color = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                    } else if (isDownloaded) {
+                                        val isThisLoading = isLoadedPreset && serverBusyLoading
+                                        val isThisReady = isLoadedPreset && serverReady
+                                        Button(
+                                            enabled = !isThisLoading && !isThisReady,
+                                            onClick = { applyLocalModel(context, provider, onSaveProvider, scope, targetFile) { localStatusMsg = it } },
+                                            shape = pillShape,
+                                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                                        ) {
+                                            Text(
+                                                text = when {
+                                                    isThisReady -> "Running in Engine"
+                                                    isThisLoading -> "Loading into RAM…"
+                                                    else -> "Use Model"
+                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                            )
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = {
+                                                LocalBgDownloader.start(context, preset.downloadUrl, preset.filename, preset.id) { file ->
+                                                    filesTick++
+                                                    applyLocalModel(context, provider, onSaveProvider, scope, file) { localStatusMsg = it }
+                                                }
+                                            },
+                                            shape = pillShape,
+                                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                                        ) {
+                                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(String.format("Download (%.2f GB)", preset.sizeGb), style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+
+                                    AnimatedVisibility(
+                                        visible = isExpanded,
+                                        enter = fadeIn(tween(150)) + expandVertically(),
+                                        exit = fadeOut(tween(150)) + shrinkVertically(),
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                text = "Download/MobileHarnessModels/${preset.filename}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontFamily = ExpressiveMonoFontFamily,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (isDownloaded && !isDownloading) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        LocalBgDownloader.start(context, preset.downloadUrl, preset.filename, preset.id) { file ->
+                                                            filesTick++
+                                                            applyLocalModel(context, provider, onSaveProvider, scope, file) { localStatusMsg = it }
+                                                        }
+                                                    },
+                                                    shape = pillShape,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    Text("Re-download & Use")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+
         pendingDeleteFile?.let { targetDel ->
             AlertDialog(
                 onDismissRequest = { pendingDeleteFile = null },
                 shape = RoundedCornerShape(28.dp),
-                title = { Text("Delete this model?") },
-                text = { Text("Do you really want to delete ${targetDel.name}? This cannot be undone.") },
+                title = { Text("Delete this model?", style = MaterialTheme.typography.headlineSmall) },
+                text = {
+                    Text(
+                        "Do you really want to delete ${targetDel.name}? This cannot be undone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
                 dismissButton = {
-                    OutlinedButton(onClick = { pendingDeleteFile = null }, shape = pillShape) { Text("No") }
+                    OutlinedButton(onClick = { pendingDeleteFile = null }, shape = pillShape) { Text("Cancel") }
                 },
                 confirmButton = {
                     Button(
@@ -463,143 +1023,20 @@ fun LocalAiCard(
                             pendingDeleteFile = null
                         },
                         shape = pillShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White),
-                    ) { Text("Yes") }
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) { Text("Delete") }
                 },
             )
-        }
-        Text("Discover & Search Models", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF94A3B8))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf("All", "Downloaded", "Censored", "Uncensored", "Fast 4-6GB").forEach { tag ->
-                FilterChip(selected = filter == tag, onClick = { filter = tag }, label = { Text(tag, fontSize = 12.sp) }, shape = pillShape)
-            }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search Hugging Face (e.g. Qwen3.5, Gemma 4)...", fontSize = 12.sp) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f),
-            )
-            Button(
-                onClick = {
-                    searching = true
-                    scope.launch {
-                        hfResults = runCatching { LocalModelManager.searchHuggingFaceGguf(searchQuery) }.getOrDefault(emptyList())
-                        searching = false
-                    }
-                },
-                shape = pillShape,
-            ) { Text(if (searching) "..." else "Search") }
-        }
-
-        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
-            Button(
-                onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))
-                    }
-                },
-                shape = pillShape,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Grant All Files Access (Required for Downloads)") }
-        }
-        if (localStatusMsg.isNotEmpty()) {
-            Text(localStatusMsg, fontSize = 12.sp, color = Color(0xFFA8C7FA))
-        }
-
-        allModels.forEach { preset ->
-            val targetFile = File(LocalModelManager.modelsDir(context), preset.filename)
-            val isDownloaded = targetFile.exists() && targetFile.length() > 10_000_000L
-            val isDownloading = dlState.activeId == preset.id
-            val isExpanded = expandedId == preset.id
-            val (compat, compatArgb) = LocalModelManager.compatibilityLabel(ramGb, preset)
-
-            Surface(
-                shape = cardShape,
-                color = Color(0xFF101726),
-                border = BorderStroke(1.dp, if (isDownloaded) Color(0xFF38BDF8).copy(alpha = 0.6f) else Color(0xFF28354D)),
-                modifier = Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioNoBouncy)),
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { expandedId = if (isExpanded) null else preset.id },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(preset.title, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (preset.uncensored) Color(0xFF5C2B29) else Color(0xFF2B3E50),
-                                ) {
-                                    Text(
-                                        if (preset.uncensored) "Uncensored" else "Standard",
-                                        fontSize = 10.sp,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                            Text("${preset.sizeLabel} · $compat", fontSize = 12.sp, color = Color(compatArgb))
-                            Text(preset.reviewNote, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Icon(if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, contentDescription = null)
-                    }
-
-                    if (isDownloading) {
-                        LinearProgressIndicator(progress = { dlState.progressPct / 100f }, modifier = Modifier.fillMaxWidth())
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("${dlState.progressPct}% · ${dlState.statusMsg}", fontSize = 11.sp, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { LocalBgDownloader.cancel() }) { Text("Cancel", color = Color(0xFFF28B82)) }
-                        }
-                    } else if (isDownloaded) {
-                        Button(
-                            onClick = { applyLocalModel(context, provider, onSaveProvider, scope, targetFile) { localStatusMsg = it } },
-                            shape = pillShape,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Use Model") }
-                    } else {
-                        Button(
-                            onClick = {
-                                LocalBgDownloader.start(context, preset.downloadUrl, preset.filename, preset.id) { file ->
-                                    filesTick++
-                                    applyLocalModel(context, provider, onSaveProvider, scope, file) { localStatusMsg = it }
-                                }
-                            },
-                            shape = pillShape,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(String.format("Download (%.2f GB)", preset.sizeGb)) }
-                    }
-
-                    AnimatedVisibility(visible = isExpanded, enter = fadeIn(tween(150)) + expandVertically(), exit = fadeOut(tween(150)) + shrinkVertically()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("File: Download/MobileHarnessModels/${preset.filename}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (isDownloaded && !isDownloading) {
-                                OutlinedButton(
-                                    onClick = {
-                                        LocalBgDownloader.start(context, preset.downloadUrl, preset.filename, preset.id) { file ->
-                                            filesTick++
-                                            applyLocalModel(context, provider, onSaveProvider, scope, file) { localStatusMsg = it }
-                                        }
-                                    },
-                                    shape = pillShape,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Re-download & Use") }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
 
+/**
+ * Preserved compatible signature for external callers; uses `.part` and `0 B` guards on Import AI.
+ */
 @Composable
 fun LocalAiBottomPanel(
     context: Context,
@@ -607,48 +1044,18 @@ fun LocalAiBottomPanel(
     onSelectModel: (String) -> Unit,
     scope: CoroutineScope,
 ) {
+    val engineState by LocalLlmService.engineState.collectAsStateWithLifecycle()
     var filesTick by remember { mutableIntStateOf(0) }
     var statusMsg by remember { mutableStateOf("") }
-    var serverAlive by remember { mutableStateOf(false) }
-    var runningModelName by remember { mutableStateOf<String?>(null) }
-    val startInteraction = remember { MutableInteractionSource() }
-    val startPressed by startInteraction.collectIsPressedAsState()
-    val startScale by animateFloatAsState(if (startPressed) 0.97f else 1f, spring(stiffness = Spring.StiffnessHigh), label = "startScale")
-    val selectInteraction = remember { MutableInteractionSource() }
-    val selectPressed by selectInteraction.collectIsPressedAsState()
-    val selectScale by animateFloatAsState(if (selectPressed) 0.97f else 1f, spring(stiffness = Spring.StiffnessHigh), label = "selectScale")
     val ramGb = remember { LocalModelManager.getTotalRamGb(context) }
-    val models = remember(filesTick) { LocalModelManager.listDownloadedModels(context) }
-
-    val liveEngine by LocalEngineLiveState.state.collectAsState()
-    LaunchedEffect(liveEngine) {
-        serverAlive = liveEngine.alive
-        runningModelName = liveEngine.model
+    val models = remember(filesTick) {
+        LocalModelManager.listDownloadedModels(context).filter { it.length() > 0L && !it.name.endsWith(".part") }
     }
-    LaunchedEffect(Unit) {
-        while (true) {
-            LocalEngineLiveState.refresh()
-            delay(2000)
-        }
-    }
-
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             statusMsg = "Importing AI model..."
-            val importedRes = withContext(Dispatchers.IO) { runCatching {
-                var name = "imported-model.gguf"
-                context.contentResolver.query(uri, null, null, null, null)?.use { c ->
-                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0 && c.moveToFirst()) name = c.getString(idx)
-                }
-                val dst = File(LocalModelManager.modelsDir(context), name)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    dst.outputStream().use { output -> input.copyTo(output, 1024 * 1024) }
-                }
-                MediaScannerConnection.scanFile(context, arrayOf(dst.absolutePath), null, null)
-                dst
-            } }
+            val importedRes = runCatching { importGgufWithGuard(context, uri) }
             filesTick++
             importedRes.onSuccess { dst ->
                 onSelectModel(dst.absolutePath)
@@ -657,86 +1064,79 @@ fun LocalAiBottomPanel(
         }
     }
 
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-        Surface(shape = cardShape, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp)) {
-                Text("Local Server", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text("Private on-device engine · Works without internet", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    ExpressiveTonalCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        cornerRadius = 28.dp,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Local GGUF Engine",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                val (label, dotColor, pulse) = localEngineStatusTokens(engineState)
+                ExpressiveStatusPill(label = label, dotColor = dotColor, pulse = pulse)
+                Spacer(Modifier.width(6.dp))
+                TextButton(onClick = { picker.launch(arrayOf("*/*")) }) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Import AI")
+                }
             }
-        }
-
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Model & access", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("+ Import AI") }
-        }
-
-        if (models.isEmpty()) {
-            Text("No downloaded models yet in Download/MobileHarnessModels/", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            models.forEach { file ->
-                val isActive = activeModel == file.absolutePath
-                val sizeGb = file.length() / (1024.0 * 1024.0 * 1024.0)
-                val quant = detectQuant(file.name)
-                val fit = ramFitLabel(file.length(), ramGb)
-                Surface(
-                    shape = cardShape,
-                    color = if (isActive) Color(0xFF1F2B38) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-                    border = BorderStroke(1.dp, if (isActive) Color(0xFFA8C7FA) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(file.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(String.format("%.2f GB · %s · %s", sizeGb, quant, fit), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (isActive) {
-                            Text("Active", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF81C995))
-                        } else {
-                            IconButton(onClick = {
-                                runCatching { file.delete() }
-                                filesTick++
-                                statusMsg = "Deleted ${file.name}"
-                            }) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFF28B82)) }
-                            Button(
-                                onClick = {
-                                    onSelectModel(file.absolutePath)
-                                    scope.launch { statusMsg = LocalModelManager.tryAutoStartServer(context, file) }
-                                },
-                                shape = pillShape,
-                            ) { Text("Use") }
+            if (statusMsg.isNotEmpty()) {
+                Text(statusMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+            if (models.isEmpty()) {
+                Text(
+                    "No downloaded models yet in Download/MobileHarnessModels/",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                models.forEach { file ->
+                    val isSelected = activeModel == file.absolutePath
+                    val isThisRunning = engineState.modelPath == file.absolutePath && engineState.phase == LocalEnginePhase.READY
+                    val isThisLoading = engineState.modelPath == file.absolutePath && engineState.isStartingOrLoading
+                    val sizeGb = file.length() / (1024.0 * 1024.0 * 1024.0)
+                    val quant = detectQuant(file.name)
+                    val fit = ramFitLabel(file.length(), ramGb)
+                    Surface(
+                        shape = cardShape,
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(file.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = String.format("%.2f GB · %s · %s", sizeGb, quant, fit),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = ExpressiveMonoFontFamily,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            when {
+                                isThisRunning -> ExpressiveStatusPill(label = "Running", dotColor = PocketGreen)
+                                isThisLoading -> ExpressiveStatusPill(label = "Loading…", dotColor = MaterialTheme.colorScheme.primary, pulse = true)
+                                isSelected -> ExpressiveStatusPill(label = "Selected", dotColor = MaterialTheme.colorScheme.primary)
+                                else -> Button(
+                                    onClick = {
+                                        onSelectModel(file.absolutePath)
+                                        scope.launch { statusMsg = LocalModelManager.tryAutoStartServer(context, file) }
+                                    },
+                                    shape = pillShape,
+                                ) { Text("Use") }
+                            }
                         }
                     }
                 }
             }
         }
-
-        
-
-        val toolsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            scope.launch {
-                statusMsg = "Restoring Developer Tools..."
-                statusMsg = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val rootfs = File(context.filesDir, "runtime/ubuntu").apply { mkdirs() }
-                        val tmp = File(context.cacheDir, "tools-import.tar.gz")
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            tmp.outputStream().use { out -> input.copyTo(out, 1024 * 1024) }
-                        }
-                        val proc = ProcessBuilder("tar", "-xzf", tmp.absolutePath, "-C", rootfs.absolutePath)
-                            .redirectErrorStream(true).start()
-                        val out = proc.inputStream.bufferedReader().readText()
-                        val code = proc.waitFor()
-                        tmp.delete()
-                        if (code == 0) "Developer Tools restored into PRoot!" else "Restore error ($code): $out"
-                    }.getOrElse { "Restore failed: ${it.message}" }
-                }
-            }
-        }
-
-        
-
     }
 }

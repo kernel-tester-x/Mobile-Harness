@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -16,6 +17,7 @@ import android.os.Build
 import android.os.StatFs
 import android.os.Debug
 import android.system.Os
+import android.webkit.MimeTypeMap
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
@@ -58,6 +60,8 @@ import com.jarves.mh.runtime.AntigravityAuthController
 import com.jarves.mh.runtime.AntigravityAuthState
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.runtime.AntigravityRuntimeBridge
+import com.jarves.mh.runtime.LocalEnginePhase
+import com.jarves.mh.runtime.LocalLlmService
 import com.jarves.mh.runtime.NativeSpawnProcess
 import com.jarves.mh.runtime.RuntimeInstallProgress
 import com.jarves.mh.runtime.RuntimeInstaller
@@ -2882,6 +2886,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val profile = _state.value.provider
+        if (profile.kind == ProviderKind.LOCAL_AI) {
+            if (_state.value.apiPingStatus == ApiPingStatus.PINGING) return
+            _state.update { it.copy(apiPingStatus = ApiPingStatus.PINGING, apiPingMessage = str(R.string.vm_ping_sending)) }
+            viewModelScope.launch {
+                val engine = LocalLlmService.syncWithHealth(getApplication())
+                val (status, msg) = when (engine.phase) {
+                    LocalEnginePhase.READY -> ApiPingStatus.OK to "Local AI Ready (${engine.modelName.ifBlank { "Offline GGUF" }})"
+                    LocalEnginePhase.STARTING, LocalEnginePhase.LOADING ->
+                        ApiPingStatus.IDLE to "Loading ${engine.modelName.ifBlank { "model" }} (${engine.loadDurationSeconds}s)…"
+                    LocalEnginePhase.ERROR ->
+                        ApiPingStatus.FAILED to (engine.errorMessage ?: "Local AI engine stopped")
+                    else ->
+                        ApiPingStatus.IDLE to "Local AI stopped. Start engine in Agent → Local AI."
+                }
+                _state.update { it.copy(apiPingStatus = status, apiPingMessage = msg) }
+            }
+            return
+        }
         if (_state.value.agentKind == AgentKind.CLAUDE_CODE && profile.kind == ProviderKind.CLAUDE) {
             testClaudeSubscription(profile)
             return
@@ -3970,7 +3992,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.isRunning) return
         persistMessages()
         val chat = ProjectChat(title = str(R.string.vm_new_chat))
-        val chats = listOf(chat) + _state.value.projectChats
+        val chats = sortChatsPinnedFirst(listOf(chat) + _state.value.projectChats)
         preferences.saveProjectChats(project.id, chats)
         _state.update {
             it.copy(
@@ -4007,6 +4029,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
     }
+
+    fun togglePinChat(chatId: String) {
+        val current = _state.value
+        val project = current.activeProject ?: return
+        val updated = sortChatsPinnedFirst(
+            current.projectChats.map { chat ->
+                if (chat.id == chatId) chat.copy(pinned = !chat.pinned) else chat
+            },
+        )
+        preferences.saveProjectChats(project.id, updated)
+        _state.update { it.copy(projectChats = updated) }
+    }
+
+    fun renameChat(chatId: String, newTitle: String) {
+        val current = _state.value
+        val project = current.activeProject ?: return
+        val cleaned = newTitle.replace(Regex("\\s+"), " ").trim().take(60)
+        if (cleaned.isBlank()) return
+        val updated = sortChatsPinnedFirst(
+            current.projectChats.map { chat ->
+                if (chat.id == chatId) chat.copy(title = cleaned) else chat
+            },
+        )
+        preferences.saveProjectChats(project.id, updated)
+        _state.update { it.copy(projectChats = updated) }
+    }
+
+    fun deleteChat(chatId: String) {
+        val current = _state.value
+        val project = current.activeProject ?: return
+        if (current.isRunning && current.activeChatId == chatId) {
+            _state.update { it.copy(toastMessage = str(R.string.ws_finish_task_before_switch)) }
+            return
+        }
+        val remaining = current.projectChats.filterNot { it.id == chatId }
+        val ensured = remaining.ifEmpty {
+            listOf(ProjectChat(title = str(R.string.vm_new_chat)))
+        }.let(::sortChatsPinnedFirst)
+        preferences.saveProjectChats(project.id, ensured)
+        preferences.deleteMessages(project.id, chatId)
+        val nextActiveId = if (current.activeChatId == chatId) ensured.first().id else current.activeChatId
+        val nextMessages = if (current.activeChatId == chatId) {
+            preferences.loadMessages(project.id, nextActiveId.orEmpty()).ifEmpty {
+                listOf(ChatMessage(fromUser = false, text = "Hi! Tell me what you want to build or change."))
+            }
+        } else {
+            current.messages
+        }
+        _state.update {
+            it.copy(
+                projectChats = ensured,
+                activeChatId = nextActiveId,
+                messages = nextMessages,
+                pendingApproval = if (current.activeChatId == chatId) null else current.pendingApproval,
+                pendingAttachments = if (current.activeChatId == chatId) emptyList() else current.pendingAttachments,
+            )
+        }
+    }
+
+    private fun sortChatsPinnedFirst(chats: List<ProjectChat>): List<ProjectChat> =
+        chats.sortedWith(compareByDescending<ProjectChat> { it.pinned }.thenByDescending { it.updatedAtMillis })
 
     fun refreshProjectFiles() {
         val project = _state.value.activeProject ?: return
@@ -4648,18 +4731,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { declaredSize = cursor.getLong(it) }
             }
         }
-        val mimeType = resolver.getType(uri).orEmpty().ifBlank { "application/octet-stream" }
-        val extension = displayName.substringAfterLast('.', "").lowercase()
-        val supportedTextExtensions = setOf(
-            "txt", "md", "markdown", "json", "jsonl", "csv", "tsv", "xml", "yaml", "yml", "log",
-            "kt", "kts", "java", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx", "html", "htm",
-            "css", "scss", "sass", "less", "c", "cc", "cpp", "h", "hpp", "sh", "bash", "zsh",
-            "gradle", "properties", "toml", "ini", "conf", "sql",
-        )
-        val supported = mimeType.startsWith("image/") ||
-            mimeType.startsWith("text/") || mimeType == "application/json" || mimeType == "application/xml" ||
-            mimeType.endsWith("+json") || mimeType.endsWith("+xml") || extension in supportedTextExtensions
-        if (false) { str(R.string.vm_attachment_unsupported_type) }
+        val rawMimeType = resolver.getType(uri).orEmpty()
+        val mimeType = resolveAttachmentMimeType(displayName, rawMimeType)
         require(declaredSize <= MAX_ATTACHMENT_BYTES || declaredSize < 0) { str(R.string.vm_attachment_too_large, displayName) }
         val safeName = sanitizeAttachmentName(displayName)
         val root = projectWorkspaceRoot(project).canonicalFile
@@ -4694,6 +4767,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             mimeType = mimeType,
             sizeBytes = copied,
         )
+    }
+
+    private fun resolveAttachmentMimeType(displayName: String, rawMime: String): String {
+        val cleanRaw = rawMime.trim()
+        if (cleanRaw.isNotEmpty() && cleanRaw != "application/octet-stream") return cleanRaw
+        val ext = displayName.substringAfterLast('.', "").lowercase()
+        if (ext.isBlank()) return "application/octet-stream"
+        val fromSystem = runCatching { MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) }.getOrNull()
+        if (!fromSystem.isNullOrBlank()) return fromSystem
+        return inferMimeTypeByExtension(ext)
     }
 
     private fun sanitizeAttachmentName(name: String): String {
@@ -4790,36 +4873,85 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         touchProject(project.id)
         persistMessages()
         val history = state.value.messages // includes all messages up to now
-        val runtimePrompt = if (attachments.isEmpty()) requestText else buildString {
-            appendLine(requestText)
-            appendLine()
-            appendLine("<attached_files>")
-            attachments.forEach { attachment ->
-                appendLine("- ${attachment.displayName}: ${projectGuestRoot(project)}/${attachment.relativePath} (${attachment.mimeType})")
-            }
-            appendLine("These files were explicitly attached by the user. Inspect them only as needed for the request.")
-            appendLine("</attached_files>")
-        }
+        val selectedRuntime = activeRuntime()
+        val activeProvider = state.value.provider
         failedApiKeyIds.clear()
-        activeRuntimeRequest = RuntimeRetryRequest(
-            runtime = activeRuntime(),
-            project = project,
-            prompt = runtimePrompt,
-            history = history,
-            provider = state.value.provider,
-        )
         viewModelScope.launch {
-            activeRuntimeRequest?.let { request ->
-                request.runtime.startSession(
-                    request.project.id,
-                    request.project.slug,
-                    request.project.kind,
-                    request.prompt,
-                    request.history,
-                    request.provider,
-                )
+            val runtimePrompt = if (attachments.isEmpty()) requestText else withContext(Dispatchers.IO) {
+                val root = projectWorkspaceRoot(project).canonicalFile
+                val guestRoot = projectGuestRoot(project)
+                buildString {
+                    appendLine(requestText)
+                    appendLine()
+                    appendLine("<attached_files>")
+                    attachments.forEach { attachment ->
+                        val localFile = File(root, attachment.relativePath).canonicalFile
+                        val guestPath = "$guestRoot/${attachment.relativePath}"
+                        val summary = summarizeAttachmentForPrompt(localFile, attachment)
+                        appendLine("- ${attachment.displayName}: $guestPath (${attachment.mimeType}, ${attachment.sizeBytes} bytes)$summary")
+                    }
+                    appendLine("All attached file types are saved in the project attachments/ directory above. Inspect, read, unpack, or convert them as needed for the user's request.")
+                    appendLine("</attached_files>")
+                }
             }
+            val request = RuntimeRetryRequest(
+                runtime = selectedRuntime,
+                project = project,
+                prompt = runtimePrompt,
+                history = history,
+                provider = activeProvider,
+            )
+            activeRuntimeRequest = request
+            request.runtime.startSession(
+                request.project.id,
+                request.project.slug,
+                request.project.kind,
+                request.prompt,
+                request.history,
+                request.provider,
+            )
         }
+    }
+
+    private fun summarizeAttachmentForPrompt(file: File, attachment: ChatAttachment): String {
+        if (!file.isFile) return ""
+        return runCatching {
+            val mime = attachment.mimeType.lowercase()
+            val ext = attachment.displayName.substringAfterLast('.', "").lowercase()
+            when {
+                mime.startsWith("image/") -> {
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(file.absolutePath, opts)
+                    if (opts.outWidth > 0 && opts.outHeight > 0) " [Image ${opts.outWidth}x${opts.outHeight}]" else ""
+                }
+                ext in setOf("zip", "apk", "rpk", "jar", "aab", "docx", "xlsx") || mime.contains("zip") || mime.contains("android.package-archive") -> {
+                    val entries = mutableListOf<String>()
+                    java.util.zip.ZipInputStream(file.inputStream().buffered()).use { zis ->
+                        var e = zis.nextEntry
+                        while (e != null && entries.size < 16) {
+                            if (!e.isDirectory) entries += e.name
+                            e = zis.nextEntry
+                        }
+                    }
+                    if (entries.isNotEmpty()) " [Archive entries: ${entries.joinToString(", ")}]" else ""
+                }
+                file.length() in 1L..256_000L && isMostlyPrintableUtf8(file) -> {
+                    val preview = file.readText().take(900).replace("\r\n", "\n").trim()
+                    if (preview.isNotEmpty()) "\n  Preview:\n  ```\n${preview.prependIndent("  ")}\n  ```" else ""
+                }
+                else -> ""
+            }
+        }.getOrDefault("")
+    }
+
+    private fun isMostlyPrintableUtf8(file: File): Boolean {
+        val sample = file.readHeadBytes(2048)
+        if (sample.isEmpty()) return false
+        val bad = sample.count { raw ->
+            val b = raw.toInt() and 0xFF
+            b == 0 || (b < 0x09) || (b in 0x0E..0x1F && b != 0x1B)
+        }
+        return bad * 100 / sample.size <= 5
     }
 
     fun answerApproval(approved: Boolean) {
@@ -5389,14 +5521,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (it.length <= 42) it else it.take(39).trimEnd() + "…"
         }
         _state.update { current ->
-            val chats = current.projectChats.map { chat ->
-                if (chat.id == chatId) {
-                    chat.copy(
-                        title = if (chat.title == "New chat" || chat.title == newChatTitle) title else chat.title,
-                        updatedAtMillis = now,
-                    )
-                } else chat
-            }.sortedByDescending { it.updatedAtMillis }
+            val chats = sortChatsPinnedFirst(
+                current.projectChats.map { chat ->
+                    if (chat.id == chatId) {
+                        chat.copy(
+                            title = if (chat.title == "New chat" || chat.title == newChatTitle) title else chat.title,
+                            updatedAtMillis = now,
+                        )
+                    } else chat
+                },
+            )
             current.copy(projectChats = chats)
         }
         preferences.saveProjectChats(project.id, _state.value.projectChats)
@@ -5427,7 +5561,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val MEMORY_PRESSURE_LOGCAT_LINES = 500
         private const val MEMORY_PRESSURE_TEXT_CHARS = 64 * 1024
         const val LOGCAT_GRANT_COMMAND = "adb shell pm grant com.jarves.mh android.permission.READ_LOGS"
-        private const val MAX_ATTACHMENTS_PER_MESSAGE = 5
+        private const val MAX_ATTACHMENTS_PER_MESSAGE = 10
         private const val MAX_PROCESS_OUTPUT_BYTES = 512 * 1024
         private const val MAX_ATTACHMENT_BYTES = 25L * 1024L * 1024L
         private const val MAX_UPLOAD_BYTES = 8L * 1024L * 1024L * 1024L
@@ -5440,4 +5574,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private const val TEST_OPENROUTER_BASE_URL = "https://openrouter.ai/api"
         private const val TEST_OPENROUTER_MODEL = "stealth/ox-alpha"
     }
+}
+
+internal fun inferMimeTypeByExtension(ext: String): String = when (ext.lowercase()) {
+    "kt", "kts", "java", "c", "cc", "cpp", "h", "hpp", "rs", "go", "py", "sh", "bash", "zsh",
+    "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss", "sass", "less", "sql", "gradle",
+    "toml", "yaml", "yml", "ini", "conf", "properties", "log", "md", "markdown", "txt", "csv", "tsv" -> "text/plain"
+    "json", "jsonl" -> "application/json"
+    "xml" -> "application/xml"
+    "html", "htm" -> "text/html"
+    "pdf" -> "application/pdf"
+    "apk" -> "application/vnd.android.package-archive"
+    "zip", "rpk", "aab", "jar" -> "application/zip"
+    "tar", "gz", "tgz", "zst", "7z", "rar" -> "application/x-compressed"
+    "gguf" -> "application/x-gguf"
+    "png" -> "image/png"
+    "jpg", "jpeg" -> "image/jpeg"
+    "webp" -> "image/webp"
+    "gif" -> "image/gif"
+    "svg" -> "image/svg+xml"
+    "mp3", "wav", "ogg", "m4a", "flac", "aac" -> "audio/*"
+    "mp4", "mkv", "webm", "mov" -> "video/*"
+    else -> "application/octet-stream"
 }

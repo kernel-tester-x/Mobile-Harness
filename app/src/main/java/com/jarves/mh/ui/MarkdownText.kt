@@ -1,7 +1,7 @@
 package com.jarves.mh.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,19 +37,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.stringResource
-import com.jarves.mh.R
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jarves.mh.ui.theme.PocketOrange
+import com.jarves.mh.R
+import com.jarves.mh.ui.theme.ExpressiveMonoFontFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -99,9 +98,9 @@ fun MarkdownText(
 @Composable
 private fun HeaderBlock(header: MarkdownBlock.Header) {
     val style = when (header.level) {
-        1 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp)
-        2 -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        else -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        1 -> MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+        2 -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+        else -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
     }
     Text(
         text = formatInlineMarkdown(header.text),
@@ -122,8 +121,8 @@ private fun BulletBlock(item: MarkdownBlock.BulletItem, color: Color) {
         Box(
             modifier = Modifier
                 .padding(top = 8.dp, end = 8.dp)
-                .size(5.dp)
-                .background(PocketOrange, CircleShape),
+                .size(6.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
         )
         Text(
             text = formatInlineMarkdown(item.text),
@@ -142,7 +141,11 @@ private fun NumberedBlock(item: MarkdownBlock.NumberedItem, color: Color) {
     ) {
         Text(
             text = item.number,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, color = PocketOrange),
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                fontFamily = ExpressiveMonoFontFamily,
+            ),
             modifier = Modifier.padding(end = 6.dp),
         )
         Text(
@@ -159,16 +162,16 @@ private fun QuoteBlock(quote: MarkdownBlock.BlockQuote) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .width(3.dp)
                 .height(24.dp)
-                .background(PocketOrange, RoundedCornerShape(2.dp)),
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
         )
         Spacer(Modifier.width(10.dp))
         Text(
@@ -188,39 +191,38 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
     val scope = rememberCoroutineScope()
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF14171E),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, Color(0xFF2A2E39), RoundedCornerShape(12.dp)),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF10131A),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF1C202B))
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .background(Color(0xFF191E29))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = block.language.ifBlank { stringResource(R.string.ws_md_code_label) },
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color(0xFF9AA0A6),
-                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF9AA4B2),
+                    fontFamily = ExpressiveMonoFontFamily,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val shellLanguage = block.language.lowercase() in setOf("", "bash", "sh", "shell", "zsh", "console", "terminal")
                     if (onRunCode != null && shellLanguage) {
                         IconButton(
                             onClick = { onRunCode(block.code.trim()) },
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(30.dp),
                         ) {
                             Icon(
                                 Icons.Default.PlayArrow,
                                 contentDescription = stringResource(R.string.ws_md_run_in_terminal),
-                                tint = PocketOrange,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -234,12 +236,12 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
                                 copied = false
                             }
                         },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(30.dp),
                     ) {
                         Icon(
                             imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
                             contentDescription = stringResource(R.string.ws_md_copy_code),
-                            tint = if (copied) PocketOrange else Color(0xFF9AA0A6),
+                            tint = if (copied) MaterialTheme.colorScheme.primary else Color(0xFF9AA4B2),
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -249,11 +251,11 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(12.dp),
+                    .padding(14.dp),
             ) {
                 Text(
                     text = block.code,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = ExpressiveMonoFontFamily,
                     fontSize = 13.sp,
                     lineHeight = 19.sp,
                     color = Color(0xFFE2E8F0),
@@ -265,8 +267,8 @@ private fun CodeSnippetBlock(block: MarkdownBlock.CodeBlock, onRunCode: ((String
 
 @Composable
 private fun formatInlineMarkdown(text: String): AnnotatedString {
-    val codeBg = MaterialTheme.colorScheme.surfaceVariant
-    val codeColor = PocketOrange
+    val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val codeColor = MaterialTheme.colorScheme.primary
     val primaryColor = MaterialTheme.colorScheme.primary
 
     return remember(text, codeBg, codeColor, primaryColor) {
@@ -276,13 +278,12 @@ private fun formatInlineMarkdown(text: String): AnnotatedString {
 
             while (i < len) {
                 when {
-                    // Inline Code: `code`
                     text[i] == '`' -> {
                         val end = text.indexOf('`', i + 1)
                         if (end != -1) {
                             withStyle(
                                 SpanStyle(
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = ExpressiveMonoFontFamily,
                                     background = codeBg,
                                     color = codeColor,
                                     fontSize = 13.sp,
@@ -297,7 +298,6 @@ private fun formatInlineMarkdown(text: String): AnnotatedString {
                             i++
                         }
                     }
-                    // Bold & Italic: ***text***
                     text.startsWith("***", i) -> {
                         val end = text.indexOf("***", i + 3)
                         if (end != -1) {
@@ -310,7 +310,6 @@ private fun formatInlineMarkdown(text: String): AnnotatedString {
                             i++
                         }
                     }
-                    // Bold: **text** or __text__
                     text.startsWith("**", i) -> {
                         val end = text.indexOf("**", i + 2)
                         if (end != -1) {
@@ -335,7 +334,6 @@ private fun formatInlineMarkdown(text: String): AnnotatedString {
                             i++
                         }
                     }
-                    // Italic: *text* (avoiding single bullet at start)
                     text[i] == '*' -> {
                         val end = text.indexOf('*', i + 1)
                         if (end != -1 && end > i + 1) {
@@ -348,7 +346,6 @@ private fun formatInlineMarkdown(text: String): AnnotatedString {
                             i++
                         }
                     }
-                    // Strikethrough: ~~text~~
                     text.startsWith("~~", i) -> {
                         val end = text.indexOf("~~", i + 2)
                         if (end != -1) {
@@ -361,7 +358,6 @@ private fun formatInlineMarkdown(text: String): AnnotatedString {
                             i++
                         }
                     }
-                    // Link: [label](url)
                     text[i] == '[' -> {
                         val closeBracket = text.indexOf(']', i + 1)
                         val openParen = if (closeBracket != -1) text.indexOf('(', closeBracket) else -1
@@ -433,14 +429,12 @@ private fun parseMarkdown(raw: String): List<MarkdownBlock> {
             continue
         }
 
-        // Horizontal Rule
         if (trimmed == "---" || trimmed == "***" || trimmed == "___") {
             flushParagraph()
             blocks.add(MarkdownBlock.HorizontalRule)
             continue
         }
 
-        // Headings (#, ##, ###)
         if (trimmed.startsWith("#")) {
             flushParagraph()
             val level = trimmed.takeWhile { it == '#' }.length
@@ -449,7 +443,6 @@ private fun parseMarkdown(raw: String): List<MarkdownBlock> {
             continue
         }
 
-        // Blockquotes (> text)
         if (trimmed.startsWith(">")) {
             flushParagraph()
             val text = trimmed.removePrefix(">").trim()
@@ -457,7 +450,6 @@ private fun parseMarkdown(raw: String): List<MarkdownBlock> {
             continue
         }
 
-        // Unordered List (- item, * item, + item)
         if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("+ ")) {
             flushParagraph()
             val indent = line.takeWhile { it.isWhitespace() }.length / 2
@@ -466,7 +458,6 @@ private fun parseMarkdown(raw: String): List<MarkdownBlock> {
             continue
         }
 
-        // Ordered List (1. item, 2. item)
         val orderedMatch = Regex("^([0-9]+[.)])\\s+(.*)").find(trimmed)
         if (orderedMatch != null) {
             flushParagraph()
@@ -476,7 +467,6 @@ private fun parseMarkdown(raw: String): List<MarkdownBlock> {
             continue
         }
 
-        // Normal paragraph text
         currentParagraphLines.add(line)
     }
 

@@ -111,7 +111,7 @@ class AppPreferences(private val context: Context) {
         set(value) { preferences.edit().putString("dsh_version", value).apply() }
 
     var themeMode: String
-        get() = preferences.getString("theme_mode", "dark") ?: "dark"
+        get() = preferences.getString("theme_mode", "system") ?: "system"
         set(value) { preferences.edit().putString("theme_mode", value).apply() }
 
     var languageCode: String
@@ -395,6 +395,7 @@ class AppPreferences(private val context: Context) {
                 put("title", chat.title)
                 put("createdAtMillis", chat.createdAtMillis)
                 put("updatedAtMillis", chat.updatedAtMillis)
+                put("pinned", chat.pinned)
             })
         }
         File(projectDir, "index.json").writeText(arr.toString())
@@ -413,8 +414,9 @@ class AppPreferences(private val context: Context) {
                         title = obj.optString("title", "Chat"),
                         createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis()),
                         updatedAtMillis = obj.optLong("updatedAtMillis", System.currentTimeMillis()),
+                        pinned = obj.optBoolean("pinned", false),
                     )
-                }.sortedByDescending { it.updatedAtMillis }
+                }.sortedWith(compareByDescending<ProjectChat> { it.pinned }.thenByDescending { it.updatedAtMillis })
             }.getOrDefault(emptyList())
         }
 

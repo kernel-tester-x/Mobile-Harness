@@ -7,14 +7,17 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -35,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,7 +56,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jarves.mh.R
 import com.jarves.mh.backup.BackupController
@@ -63,6 +67,7 @@ import com.jarves.mh.backup.BackupStage
 import com.jarves.mh.backup.InvalidBackupException
 import com.jarves.mh.backup.NewerBackupException
 import com.jarves.mh.backup.WrongBackupPasswordException
+import com.jarves.mh.ui.theme.ExpressiveMonoFontFamily
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -154,7 +159,6 @@ fun BackupRestoreSection(busy: Boolean, compact: Boolean = false) {
         } else {
             RestoreConfirmDialog(
                 encrypted = pending.encrypted,
-                // A fresh install has nothing of its own to keep, so bring everything back there.
                 settingsByDefault = compact,
                 onDismiss = { pendingRestore = null },
                 onConfirm = { includeSettings ->
@@ -175,7 +179,11 @@ fun BackupRestoreSection(busy: Boolean, compact: Boolean = false) {
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!compact) {
-            Text(stringResource(R.string.backup_description), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(R.string.backup_description),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (job.status != BackupJobStatus.IDLE) BackupProgressCard(job)
         val idle = !job.running && !checking
@@ -183,17 +191,19 @@ fun BackupRestoreSection(busy: Boolean, compact: Boolean = false) {
             Button(
                 onClick = { startIfIdle { showCreateDialog = true } },
                 enabled = idle,
-                modifier = Modifier.fillMaxWidth(),
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
             ) {
                 Icon(Icons.Default.Backup, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.backup_create))
+                Text(stringResource(R.string.backup_create), fontWeight = FontWeight.SemiBold)
             }
         }
         OutlinedButton(
             onClick = { startIfIdle { restoreLauncher.launch(arrayOf("*/*")) } },
             enabled = idle,
-            modifier = Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
         ) {
             if (checking) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -210,10 +220,11 @@ fun BackupRestoreSection(busy: Boolean, compact: Boolean = false) {
 private fun BackupProgressCard(job: BackupJobState) {
     val context = LocalContext.current
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(20.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (job.status) {
                 BackupJobStatus.RUNNING -> {
                     val percent = job.percent
@@ -227,15 +238,23 @@ private fun BackupProgressCard(job: BackupJobState) {
                                     BackupStage.APPLYING -> R.string.backup_stage_applying
                                 },
                             ),
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f),
                         )
-                        if (percent != null) Text("$percent%", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        if (percent != null) {
+                            Text(
+                                "$percent%",
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = ExpressiveMonoFontFamily,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                     if (percent == null) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
                     } else {
-                        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
                     }
                     if (job.totalBytes > 0) {
                         Text(
@@ -244,17 +263,22 @@ private fun BackupProgressCard(job: BackupJobState) {
                                 Formatter.formatShortFileSize(context, job.doneBytes),
                                 Formatter.formatShortFileSize(context, job.totalBytes),
                             ),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = ExpressiveMonoFontFamily,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(stringResource(R.string.backup_running_background), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.backup_running_background),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     if (job.stage != BackupStage.APPLYING) {
                         TextButton(onClick = { BackupController.cancel(context) }) { Text(stringResource(R.string.action_cancel)) }
                     }
                 }
                 BackupJobStatus.COMPLETE -> {
-                    LinearProgressIndicator(progress = { 1f }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(progress = { 1f }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
                     val summary = job.summary
                     Text(
                         if (job.operation == BackupOperation.RESTORE) {
@@ -265,6 +289,7 @@ private fun BackupProgressCard(job: BackupJobState) {
                                 summary?.let { stringResource(R.string.backup_summary, it.projects, it.files) }.orEmpty(),
                             )
                         },
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     if (job.operation == BackupOperation.BACKUP) {
@@ -275,6 +300,7 @@ private fun BackupProgressCard(job: BackupJobState) {
                     Text(
                         if (job.status == BackupJobStatus.CANCELLED) stringResource(R.string.backup_cancelled) else job.error.orEmpty(),
                         color = if (job.status == BackupJobStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                     TextButton(onClick = BackupController::dismiss) { Text(stringResource(R.string.action_ok)) }
                 }
@@ -294,10 +320,12 @@ private fun RestoreConfirmDialog(
     var includeSettings by remember { mutableStateOf(settingsByDefault) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.backup_restore_confirm_title)) },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(stringResource(R.string.backup_restore_confirm_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.backup_restore_confirm_desc))
+                Text(stringResource(R.string.backup_restore_confirm_desc), style = MaterialTheme.typography.bodyMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -306,7 +334,7 @@ private fun RestoreConfirmDialog(
                         )
                         Text(
                             stringResource(R.string.backup_restore_settings_toggle_desc),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -316,14 +344,16 @@ private fun RestoreConfirmDialog(
                 if (includeSettings && !encrypted) {
                     Text(
                         stringResource(R.string.backup_restore_confirm_no_secrets),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(includeSettings) }) { Text(stringResource(R.string.backup_restore_action)) }
+            Button(onClick = { onConfirm(includeSettings) }, shape = CircleShape) {
+                Text(stringResource(R.string.backup_restore_action))
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
@@ -344,13 +374,15 @@ private fun CreateBackupDialog(onDismiss: () -> Unit, onConfirm: (String?) -> Un
     val valid = !protect || (password.length >= MIN_PASSWORD_LENGTH && password == confirm)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.backup_create)) },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(stringResource(R.string.backup_create), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.backup_password_toggle), fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.backup_password_toggle_desc), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.backup_password_toggle_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(8.dp))
                     Switch(checked = protect, onCheckedChange = { protect = it })
@@ -358,13 +390,13 @@ private fun CreateBackupDialog(onDismiss: () -> Unit, onConfirm: (String?) -> Un
                 if (protect) {
                     PasswordField(password, { password = it }, stringResource(R.string.backup_password), visible) { visible = !visible }
                     PasswordField(confirm, { confirm = it }, stringResource(R.string.backup_password_confirm), visible) { visible = !visible }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
-                    Text(stringResource(R.string.backup_password_warning), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    Text(stringResource(R.string.backup_password_warning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(password.takeIf { protect }) }, enabled = valid) {
+            Button(onClick = { onConfirm(password.takeIf { protect }) }, enabled = valid, shape = CircleShape) {
                 Text(stringResource(R.string.backup_continue))
             }
         },
@@ -378,16 +410,18 @@ private fun RestorePasswordDialog(checking: Boolean, error: String?, onDismiss: 
     var visible by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!checking) onDismiss() },
-        title = { Text(stringResource(R.string.backup_restore_password_title)) },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(stringResource(R.string.backup_restore_password_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.backup_restore_password_desc))
+                Text(stringResource(R.string.backup_restore_password_desc), style = MaterialTheme.typography.bodyMedium)
                 PasswordField(password, { password = it }, stringResource(R.string.backup_password), visible) { visible = !visible }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(password) }, enabled = password.isNotEmpty() && !checking) {
+            Button(onClick = { onConfirm(password) }, enabled = password.isNotEmpty() && !checking, shape = CircleShape) {
                 if (checking) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
@@ -408,10 +442,11 @@ private fun PasswordField(value: String, onValueChange: (String) -> Unit, label:
         onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
+        shape = RoundedCornerShape(16.dp),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         trailingIcon = {
-            IconButton(onClick = onToggleVisible) {
+            IconButton(onClick = onToggleVisible, modifier = Modifier.minimumInteractiveComponentSize()) {
                 Icon(
                     if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                     stringResource(if (visible) R.string.backup_hide_password else R.string.backup_show_password),

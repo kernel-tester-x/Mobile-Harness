@@ -703,8 +703,19 @@ class ClaudeRuntimeBridge(
         sb.appendLine("If this is an Android project, the phone already provides JDK 17, Android SDK 36, ARM64 Build Tools 35.0.0, Gradle 8.14.3, and an offline Maven repository.")
         sb.appendLine("For newly created Android projects, use AGP 8.11.0, Kotlin 1.9.22, compileSdk 36, and Java 17 so the preinstalled offline toolchain can build immediately.")
         sb.appendLine("The bundled Maven cache handles the base toolchain; Gradle may download project-specific libraries normally. Set android.useAndroidX=true for AndroidX or Compose projects.")
-        sb.appendLine("PocketDev globally configures Gradle to use the SDK's ARM64 aapt2. Do not use the x86_64 Maven aapt2, investigate its architecture, or add android.aapt2FromMavenOverride to the project.")
-        sb.appendLine("Use the installed `gradle` command for Android builds; do not ask the user to install Android Studio, an SDK, Gradle, ADB, or Termux.")
+        sb.appendLine("MH Local globally configures Gradle to use the SDK's ARM64 aapt2. Do not use the x86_64 Maven aapt2, investigate its architecture, or add android.aapt2FromMavenOverride to the project.")
+        sb.appendLine("Use the installed `gradle` command (`gradle --no-daemon --max-workers=2 -Pandroid.aapt2FromMavenOverride=/root/android-sdk/build-tools/35.0.0/aapt2 assembleDebug --console=plain`) for Android builds; do not ask the user to install Android Studio, an SDK, Gradle, ADB, or Termux.")
+        val claudeStacks = buildList {
+            if (installer.isStackInstalled(com.jarves.mh.model.DevStack.CPP)) add("C/C++ (`gcc-10`, `g++-10`, `cmake`, `make`, `gdb`)")
+            if (installer.isStackInstalled(com.jarves.mh.model.DevStack.PYTHON)) add("Python 3")
+            if (installer.isStackInstalled(com.jarves.mh.model.DevStack.WEB)) add("Node.js / npm")
+            if (installer.isStackInstalled(com.jarves.mh.model.DevStack.PHP)) add("PHP")
+        }
+        if (claudeStacks.isNotEmpty()) {
+            sb.appendLine("Additional preinstalled developer toolchains: ${claudeStacks.joinToString(", ")}.")
+        }
+        sb.appendLine("Device storage `/sdcard` is mounted and accessible, and Android Accessibility automation is available via HTTP at `http://127.0.0.1:8081` (`/health`, `/screen`, `/click`, `/input`, `/back`, `/home`).")
+        sb.appendLine("Inspect ANY attached file in `$guestWorkspacePath/attachments/` regardless of format (source code, images, .apk, .zip, .rpk, .pdf, audio/video, binary) and unpack/analyze it automatically.")
         sb.appendLine("For local servers, give a clear start command and never use a kill command that searches its own command text with pgrep, because it can terminate the terminal itself.")
         sb.appendLine("</project_workspace>")
         sb.appendLine()

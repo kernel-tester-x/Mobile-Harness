@@ -103,7 +103,8 @@ class DshRuntimeBridge(
             if (provider.kind == ProviderKind.LOCAL_AI) {
                 val workspace = checkpoints.ensureWorkspace(projectId)
                 checkpoints.createCheckpoint(projectId, workspace)
-                LocalAgentEngine.runSession(
+                val before = checkpoints.snapshot(workspace)
+                val succeeded = LocalAgentEngine.runSession(
                     sessionId = sessionId,
                     workspace = workspace,
                     prompt = prompt,
@@ -112,8 +113,29 @@ class DshRuntimeBridge(
                     eventBus = eventBus,
                     isStopped = { userStopRequested },
                 )
+                val changed = checkpoints.changedFiles(workspace, before)
+                if (changed.isNotEmpty()) {
+                    checkpoints.saveChangedPaths(projectId, changed)
+                    val details = checkpoints.buildChangeDetails(projectId, workspace, checkpoints.readChangedPaths(projectId))
+                    eventBus.emit(RuntimeEvent.FilesChanged(sessionId, details))
+                } else if (!File(checkpoints.checkpointDir(projectId), "changes.json").isFile) {
+                    acceptLastChanges(projectId)
+                }
                 finishedSessions.add(sessionId)
-                eventBus.emit(RuntimeEvent.SessionCompleted(sessionId))
+                if (succeeded) {
+                    eventBus.emit(RuntimeEvent.SessionCompleted(sessionId))
+                    finishForegroundRuntime(
+                        completed = true,
+                        projectName = projectSlug,
+                        detail = AppStrings.get(context, R.string.rt_bridge_finished_in, "Local AI", projectSlug),
+                    )
+                } else {
+                    finishForegroundRuntime(
+                        completed = false,
+                        projectName = projectSlug,
+                        detail = "Local AI session did not complete",
+                    )
+                }
                 return@runCatching
             }
             val installed = installer.installedRuntime()
@@ -605,19 +627,28 @@ class DshRuntimeBridge(
             sb.appendLine("When giving commands to the user, make them runnable from this project root.")
         }
         if (installer.isStackInstalled(DevStack.ANDROID)) {
-            sb.appendLine("If this is an Android project, the phone already provides JDK 17, Android SDK 36, ARM64 Build Tools 35.0.0, Gradle 8.14.3, and an offline Maven repository.")
-            sb.appendLine("For newly created Android projects, use AGP 8.11.0, Kotlin 1.9.22, compileSdk 36, and Java 17 so the preinstalled offline toolchain can build immediately.")
+            sb.appendLine("Android toolchain is READY: JDK 17, Android SDK 36, ARM64 Build Tools 35.0.0 (`aapt2`), Gradle 8.14.3, and offline Maven repo.")
+            sb.appendLine("For newly created Android projects, use AGP 8.11.0, Kotlin 1.9.22, compileSdk 36, and Java 17 so the preinstalled offline toolchain builds immediately.")
             sb.appendLine("The bundled Maven cache handles the base toolchain; Gradle may download project-specific libraries normally. Set android.useAndroidX=true for AndroidX or Compose projects.")
-            sb.appendLine("PocketDev globally configures Gradle to use the SDK's ARM64 aapt2. Do not use the x86_64 Maven aapt2, investigate its architecture, or add android.aapt2FromMavenOverride to the project.")
-            sb.appendLine("Use the installed `gradle` command for Android builds; do not ask the user to install Android Studio, an SDK, Gradle, ADB, or Termux.")
+            sb.appendLine("MH Local globally configures Gradle to use the SDK's ARM64 aapt2. Do not use x86_64 Maven aapt2 or add android.aapt2FromMavenOverride to the project.")
+            sb.appendLine("Build debug APKs directly using `gradle --no-daemon --max-workers=2 -Pandroid.aapt2FromMavenOverride=/root/android-sdk/build-tools/35.0.0/aapt2 assembleDebug --console=plain`; do not ask the user to install Android Studio, SDK, Gradle, ADB, or Termux.")
         } else {
-            sb.appendLine("The optional Android build toolchain is not installed in this PocketDev runtime. You may create Android project files, but do not claim that Gradle, the Android SDK, or aapt2 is available and do not present build or install commands as verified. Tell the user to add the Android development stack in PocketDev Settings before building.")
+            sb.appendLine("The optional Android build toolchain is not installed yet. You may create Android project files, or advise the user to enable Android Tools in Settings → Developer tools to compile on-device.")
         }
+        val extraTools = buildList {
+            if (installer.isStackInstalled(DevStack.CPP)) add("C/C++ (`gcc-10`, `g++-10`, `cmake`, `make`, `gdb`)")
+            if (installer.isStackInstalled(DevStack.PYTHON)) add("Python 3 (`python3`, `pip`)")
+            if (installer.isStackInstalled(DevStack.WEB)) add("Node.js (`node`, `npm`)")
+            if (installer.isStackInstalled(DevStack.PHP)) add("PHP (`php`)")
+        }
+        if (extraTools.isNotEmpty()) {
+            sb.appendLine("Installed language & systems toolchains: ${extraTools.joinToString(", ")}.")
+        }
+        sb.appendLine("Universal tools: Git, curl, zip/unzip, and screen automation HTTP API at `http://127.0.0.1:8081` (`/health`, `/screen`, `/click`, `/input`, `/back`, `/home`) when Accessibility permission is granted.")
         sb.appendLine("For local servers, give a clear start command and never use a kill command that searches its own command text with pgrep, because it can terminate the terminal itself.")
-        sb.appendLine("Never ask the user to run Terminal commands manually; handle package unpacking, tool setup, and builds automatically.")
+        sb.appendLine("Never ask the user to run Terminal commands manually; handle package unpacking, compiling, testing, and debugging automatically.")
         sb.appendLine("Phone storage (/sdcard/... and /storage/emulated/0/...) is accessible when the user asks to read or save device files.")
-        sb.appendLine("For attached .zip, .rpk, .apk, or .pdf files, unpack/extract them automatically (installing unzip/apktool/poppler-utils silently if missing) and inspect their components and source files before editing or rebuilding.")
-        sb.appendLine("BEFORE compiling or building any project, ALWAYS ask the user in chat: \"Which type of compiling do you want: local compiling (on-device for small packages like Mi Band 10 .rpk or scripts) or GitHub compiling (cloud build for full Android .apk files)?\" Wait for their choice before building.")
+        sb.appendLine("For ANY attached file (code, documents, images, .zip, .rpk, .apk, .pdf, audio/video/binary), inspect or unpack it directly from `$guestWorkspacePath/attachments/` (installing helper tools silently if needed) and verify its contents before editing or building.")
         sb.appendLine("</project_workspace>")
         sb.appendLine()
         if (priorMessages.isEmpty()) {

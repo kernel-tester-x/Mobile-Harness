@@ -89,8 +89,20 @@ object LocalModelManager {
 
     suspend fun tryAutoStartServer(context: Context, modelFile: File): String = withContext(Dispatchers.IO) {
         try {
-            LocalLlmService.start(context, modelFile.absolutePath)
-            "Local AI engine starting automatically! Switch to Chat in ~10s."
+            val cur = LocalLlmService.engineState.value
+            val targetPath = modelFile.absolutePath
+            if (cur.modelPath == targetPath && cur.phase == LocalEnginePhase.READY) {
+                return@withContext "${modelFile.nameWithoutExtension} is already loaded and ready."
+            }
+            if (cur.modelPath == targetPath && cur.isStartingOrLoading) {
+                return@withContext "${modelFile.nameWithoutExtension} is already loading into RAM (${cur.loadDurationSeconds}s)…"
+            }
+            val started = LocalLlmService.start(context, targetPath)
+            if (started) {
+                "Starting ${modelFile.nameWithoutExtension}… Watch live progress above."
+            } else {
+                "${modelFile.nameWithoutExtension} is already active."
+            }
         } catch (e: Exception) {
             "Local AI error: ${e.message}"
         }

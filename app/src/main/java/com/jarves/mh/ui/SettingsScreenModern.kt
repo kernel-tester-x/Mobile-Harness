@@ -2,8 +2,19 @@ package com.jarves.mh.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,41 +25,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
-import android.os.Environment
-import com.jarves.mh.runtime.AppLogExporter
-import com.jarves.mh.runtime.LocalLlmService
-import com.jarves.mh.runtime.LocalModelManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -56,7 +54,6 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
@@ -70,7 +67,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -79,7 +75,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,12 +86,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -104,9 +102,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jarves.mh.BuildConfig
+import com.jarves.mh.R
 import com.jarves.mh.data.ApiKeyInfo
 import com.jarves.mh.model.AgentKind
-import com.jarves.mh.model.DEEPSEEK_HARNESS_PROVIDERS
 import com.jarves.mh.model.DSH_PROTOCOL_PROVIDERS
 import com.jarves.mh.model.DevStack
 import com.jarves.mh.model.ProviderKind
@@ -115,14 +113,18 @@ import com.jarves.mh.model.providersForAgent
 import com.jarves.mh.network.ConnectionValidation
 import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.ui.res.stringResource
-import com.jarves.mh.R
 import com.jarves.mh.runtime.AntigravityAuthStatus
+import com.jarves.mh.runtime.AppLogExporter
 import com.jarves.mh.ui.theme.AppLanguage
 import com.jarves.mh.ui.theme.AppThemeMode
-import com.jarves.mh.ui.theme.PocketOrange
+import com.jarves.mh.ui.theme.ExpressiveMonoFontFamily
+import com.jarves.mh.ui.theme.PocketGreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 private enum class SettingsSection { APPEARANCE, LANGUAGE, TOOLS, RUNTIME, DIAGNOSTICS, BACKUP, UPDATE_CHANNEL }
 
@@ -174,14 +176,15 @@ fun SettingsScreen(
     var terminalCleared by remember { mutableStateOf(false) }
     var showReliabilityHelp by rememberSaveable { mutableStateOf(false) }
     var stackPendingRemoval by remember { mutableStateOf<DevStack?>(null) }
+    val bottomInset = LocalExpressiveBottomInset.current
 
     stackPendingRemoval?.let { stack ->
         AlertDialog(
             onDismissRequest = { stackPendingRemoval = null },
-            title = { Text(stringResource(R.string.tools_remove_dialog_title, stack.localizedLabel())) },
-            text = {
-                Text(stringResource(R.string.tools_remove_dialog_desc))
-            },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text(stringResource(R.string.tools_remove_dialog_title, stack.localizedLabel()), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.tools_remove_dialog_desc), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -199,36 +202,39 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.statusBarsPadding().padding(top = 4.dp),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .background(
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                    shape = RoundedCornerShape(50),
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
-                                    shape = RoundedCornerShape(50),
-                                ),
-                            contentAlignment = Alignment.Center,
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.size(38.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(17.dp),
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column {
-                            Text(stringResource(R.string.settings_title), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                            Text(stringResource(R.string.settings_subtitle), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                stringResource(R.string.settings_title),
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                            Text(
+                                stringResource(R.string.settings_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 },
@@ -236,337 +242,385 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding).imePadding(),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-
-            item {
-                SettingsAccordion(
-                    title = stringResource(R.string.settings_appearance),
-                    subtitle = when (state.themeMode) {
-                        AppThemeMode.DARK -> stringResource(R.string.theme_dark_subtitle)
-                        AppThemeMode.LIGHT -> stringResource(R.string.theme_light_subtitle)
-                        AppThemeMode.SYSTEM -> stringResource(R.string.theme_system_subtitle)
-                    },
-                    icon = Icons.Default.Tune,
-                    expanded = expanded == SettingsSection.APPEARANCE,
-                    onClick = { toggle(SettingsSection.APPEARANCE) },
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ModernThemeChoice(stringResource(R.string.theme_dark), Icons.Default.DarkMode, state.themeMode == AppThemeMode.DARK, { onSetThemeMode(AppThemeMode.DARK) }, Modifier.weight(1f))
-                        ModernThemeChoice(stringResource(R.string.theme_light), Icons.Default.LightMode, state.themeMode == AppThemeMode.LIGHT, { onSetThemeMode(AppThemeMode.LIGHT) }, Modifier.weight(1f))
-                        ModernThemeChoice(stringResource(R.string.theme_system), Icons.Default.PhoneAndroid, state.themeMode == AppThemeMode.SYSTEM, { onSetThemeMode(AppThemeMode.SYSTEM) }, Modifier.weight(1f))
+            LazyColumn(
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 820.dp)
+                    .imePadding(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 8.dp,
+                    end = 16.dp,
+                    bottom = bottomInset + 20.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    SettingsAccordion(
+                        title = stringResource(R.string.settings_appearance),
+                        subtitle = when (state.themeMode) {
+                            AppThemeMode.DARK -> stringResource(R.string.theme_dark_subtitle)
+                            AppThemeMode.LIGHT -> stringResource(R.string.theme_light_subtitle)
+                            AppThemeMode.SYSTEM -> stringResource(R.string.theme_system_subtitle)
+                        },
+                        icon = Icons.Default.Tune,
+                        expanded = expanded == SettingsSection.APPEARANCE,
+                        onClick = { toggle(SettingsSection.APPEARANCE) },
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ModernThemeChoice(stringResource(R.string.theme_dark), Icons.Default.DarkMode, state.themeMode == AppThemeMode.DARK, { onSetThemeMode(AppThemeMode.DARK) }, Modifier.weight(1f))
+                            ModernThemeChoice(stringResource(R.string.theme_light), Icons.Default.LightMode, state.themeMode == AppThemeMode.LIGHT, { onSetThemeMode(AppThemeMode.LIGHT) }, Modifier.weight(1f))
+                            ModernThemeChoice(stringResource(R.string.theme_system), Icons.Default.PhoneAndroid, state.themeMode == AppThemeMode.SYSTEM, { onSetThemeMode(AppThemeMode.SYSTEM) }, Modifier.weight(1f))
+                        }
                     }
                 }
-            }
 
-            item {
-                SettingsAccordion(
-                    title = stringResource(R.string.backup_title),
-                    subtitle = stringResource(R.string.backup_subtitle),
-                    icon = Icons.Default.Backup,
-                    expanded = expanded == SettingsSection.BACKUP,
-                    onClick = {
-                        toggle(SettingsSection.BACKUP)
-                        onBackupOpened()
-                    },
-                    showDot = showBackupDot,
-                ) {
-                    BackupRestoreSection(
-                        busy = state.isRunning || state.projectTerminalRunning || state.androidBuildRunning ||
-                            state.projectExportRunning || state.agentInstalling != null || state.devStackInstalling != null,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    LocalToolsSettingsCard()
+                item {
+                    SettingsAccordion(
+                        title = stringResource(R.string.backup_title),
+                        subtitle = stringResource(R.string.backup_subtitle),
+                        icon = Icons.Default.Backup,
+                        expanded = expanded == SettingsSection.BACKUP,
+                        onClick = {
+                            toggle(SettingsSection.BACKUP)
+                            onBackupOpened()
+                        },
+                        showDot = showBackupDot,
+                    ) {
+                        BackupRestoreSection(
+                            busy = state.isRunning || state.projectTerminalRunning || state.androidBuildRunning ||
+                                state.projectExportRunning || state.agentInstalling != null || state.devStackInstalling != null,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        LocalToolsSettingsCard()
+                    }
                 }
-            }
 
-            item {
-                SettingsAccordion(
-                    title = stringResource(R.string.diagnostics_title),
-                    subtitle = stringResource(R.string.diagnostics_subtitle),
-                    icon = Icons.Default.Memory,
-                    expanded = expanded == SettingsSection.DIAGNOSTICS,
-                    onClick = {
-                        val opening = expanded != SettingsSection.DIAGNOSTICS
-                        toggle(SettingsSection.DIAGNOSTICS)
-                        if (opening) onRefreshDiagnostics()
-                    },
-                ) {
-                    DeveloperDiagnosticsContent(
-                        state = state,
-                        onRefresh = onRefreshDiagnostics,
-                        onStopInactiveProcesses = onStopInactiveProcesses,
-                        onClearRuntimeCache = onClearRuntimeCache,
-                    )
+                item {
+                    SettingsAccordion(
+                        title = stringResource(R.string.diagnostics_title),
+                        subtitle = stringResource(R.string.diagnostics_subtitle),
+                        icon = Icons.Default.Memory,
+                        expanded = expanded == SettingsSection.DIAGNOSTICS,
+                        onClick = {
+                            val opening = expanded != SettingsSection.DIAGNOSTICS
+                            toggle(SettingsSection.DIAGNOSTICS)
+                            if (opening) onRefreshDiagnostics()
+                        },
+                    ) {
+                        DeveloperDiagnosticsContent(
+                            state = state,
+                            onRefresh = onRefreshDiagnostics,
+                            onStopInactiveProcesses = onStopInactiveProcesses,
+                            onClearRuntimeCache = onClearRuntimeCache,
+                        )
+                    }
                 }
-            }
 
-            item {
-                val currentLang = AppLanguage.fromCode(state.languageCode)
-                val langSubtitle = if (currentLang == AppLanguage.SYSTEM) {
-                    stringResource(R.string.language_system_default)
-                } else {
-                    "${currentLang.displayName} (${currentLang.nativeName})"
+                item {
+                    val currentLang = AppLanguage.fromCode(state.languageCode)
+                    val langSubtitle = if (currentLang == AppLanguage.SYSTEM) {
+                        stringResource(R.string.language_system_default)
+                    } else {
+                        "${currentLang.displayName} (${currentLang.nativeName})"
+                    }
+                    SettingsAccordion(
+                        title = stringResource(R.string.settings_language),
+                        subtitle = langSubtitle,
+                        icon = Icons.Default.Language,
+                        expanded = expanded == SettingsSection.LANGUAGE,
+                        onClick = { toggle(SettingsSection.LANGUAGE) },
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AppLanguage.entries.forEachIndexed { index, lang ->
+                                val isSelected = (state.languageCode == lang.code) ||
+                                    (state.languageCode.isBlank() && lang == AppLanguage.SYSTEM)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onSetLanguage(lang.code) }
+                                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (lang == AppLanguage.SYSTEM) {
+                                                stringResource(R.string.language_system_default)
+                                            } else {
+                                                lang.nativeName
+                                            },
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                        if (lang != AppLanguage.SYSTEM) {
+                                            Text(
+                                                text = lang.displayName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    SelectionDot(isSelected)
+                                }
+                                if (index != AppLanguage.entries.lastIndex) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                }
+                            }
+                        }
+                    }
                 }
-                SettingsAccordion(
-                    title = stringResource(R.string.settings_language),
-                    subtitle = langSubtitle,
-                    icon = Icons.Default.Language,
-                    expanded = expanded == SettingsSection.LANGUAGE,
-                    onClick = { toggle(SettingsSection.LANGUAGE) },
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AppLanguage.entries.forEachIndexed { index, lang ->
-                            val isSelected = (state.languageCode == lang.code) ||
-                                (state.languageCode.isBlank() && lang == AppLanguage.SYSTEM)
+
+                item {
+                    val installedCount = state.installedDevStacks.count { it != DevStack.WEB }
+                    SettingsAccordion(
+                        title = stringResource(R.string.settings_tools),
+                        subtitle = stringResource(R.string.tools_subtitle, installedCount),
+                        icon = Icons.Default.Code,
+                        expanded = expanded == SettingsSection.TOOLS,
+                        onClick = { toggle(SettingsSection.TOOLS) },
+                    ) {
+                        Text(stringResource(R.string.st_tools_included_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        DevStack.entries.forEachIndexed { index, stack ->
+                            val installed = stack in state.installedDevStacks
+                            val installing = state.devStackInstalling == stack
+                            val removing = installing && state.devStackRemoving
+                            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(stack.localizedLabel(), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        stack.localizedInstallsSummary(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                when {
+                                    removing -> Text(stringResource(R.string.tools_removing), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                    installing -> Text("${(state.devStackProgress * 100).toInt()}%", color = MaterialTheme.colorScheme.primary, fontFamily = ExpressiveMonoFontFamily, fontWeight = FontWeight.Bold)
+                                    installed && stack == DevStack.WEB -> ExpressiveStatusPill(label = stringResource(R.string.tools_included), dotColor = PocketGreen)
+                                    installed -> TextButton(
+                                        onClick = { stackPendingRemoval = stack },
+                                        enabled = state.devStackInstalling == null,
+                                    ) { Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error) }
+                                    else -> OutlinedButton(
+                                        onClick = { onInstallDevStack(stack) },
+                                        enabled = state.devStackInstalling == null,
+                                        shape = CircleShape,
+                                    ) { Text(stringResource(R.string.action_add)) }
+                                }
+                            }
+                            if (installing) {
+                                Spacer(Modifier.height(4.dp))
+                                LinearProgressIndicator(
+                                    progress = { state.devStackProgress.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                state.devStackBytes?.let { (downloaded, total) ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ) {
+                                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text(
+                                                    stringResource(R.string.st_transfer_progress, formatTransferMb(downloaded), formatTransferMb(total)),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontFamily = ExpressiveMonoFontFamily,
+                                                )
+                                                state.devStackBytesPerSecond?.takeIf { it > 0L }?.let { speed ->
+                                                    Text(
+                                                        stringResource(R.string.st_transfer_speed_eta, formatTransferSpeed(speed), formatTransferEta(downloaded, total, speed)),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontFamily = ExpressiveMonoFontFamily,
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                state.devStackMessage ?: stringResource(R.string.st_downloading),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                } ?: Text(
+                                    state.devStackMessage ?: stringResource(R.string.st_processing),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (index != DevStack.entries.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
+                    }
+                }
+
+                item {
+                    SettingsAccordion(
+                        title = stringResource(R.string.settings_runtime),
+                        subtitle = "Ubuntu 20.04 PRoot · ARM64",
+                        icon = Icons.Default.Terminal,
+                        expanded = expanded == SettingsSection.RUNTIME,
+                        onClick = { toggle(SettingsSection.RUNTIME) },
+                    ) {
+                        RuntimeInfoRow(stringResource(R.string.runtime_architecture), "ARM64 (aarch64)", monospaceValue = true)
+                        RuntimeInfoRow(stringResource(R.string.runtime_environment), "Ubuntu 20.04 PRoot")
+                        RuntimeInfoRow(
+                            stringResource(R.string.runtime_active_agent),
+                            state.agentKind.localizedTitle() + if (state.installedAgentVersions.containsKey(state.agentKind)) "" else " · " + stringResource(R.string.st_not_installed),
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        Text(
+                            stringResource(R.string.runtime_installed_agents),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (state.installedAgentVersions.isEmpty()) {
+                            RuntimeInfoRow(stringResource(R.string.st_status), stringResource(R.string.st_no_verified_agent))
+                        } else {
+                            AgentKind.entries.forEach { agent ->
+                                state.installedAgentVersions[agent]?.let { version ->
+                                    RuntimeInfoRow(agent.localizedTitle(), "v$version", monospaceValue = true)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = { onClearTerminal(); terminalCleared = true },
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Icon(Icons.Default.DeleteSweep, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text(if (terminalCleared) stringResource(R.string.runtime_history_cleared) else stringResource(R.string.runtime_clear_history))
+                        }
+                        OutlinedButton(
+                            onClick = { showReliabilityHelp = !showReliabilityHelp },
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Text(stringResource(R.string.runtime_advanced_reliability))
+                        }
+                        AnimatedVisibility(showReliabilityHelp) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    stringResource(R.string.st_reliability_help),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Button(
+                                    onClick = {
+                                        runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                                            .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+                                    },
+                                    shape = CircleShape,
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                ) { Text(stringResource(R.string.st_open_developer_options)) }
+                            }
+                        }
+                    }
+                }
+
+                if (BuildConfig.DEBUG) {
+                    item {
+                        DebugUpdateChannelSection(
+                            initialUrl = initialDebugUpdateManifestUrl,
+                            onSave = onSetDebugUpdateManifestUrl,
+                            onClear = onClearDebugUpdateManifestUrl,
+                        )
+                    }
+                }
+
+                item {
+                    ExpressiveTonalCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        cornerRadius = 24.dp,
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f), RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Default.Settings, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                    Text(stringResource(R.string.settings_app_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                    Text(
+                                        "v${BuildConfig.VERSION_NAME}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = ExpressiveMonoFontFamily,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onSetLanguage(lang.code) }
-                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.PRIVACY_POLICY_URL)),
+                                            )
+                                        }
+                                    }
+                                    .padding(vertical = 6.dp, horizontal = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Icon(
+                                    Icons.Default.PrivacyTip,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.settings_privacy), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        text = if (lang == AppLanguage.SYSTEM) {
-                                            stringResource(R.string.language_system_default)
-                                        } else {
-                                            lang.nativeName
-                                        },
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 14.sp,
+                                        stringResource(R.string.settings_privacy_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    if (lang != AppLanguage.SYSTEM) {
-                                        Text(
-                                            text = lang.displayName,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
                                 }
-                                SelectionDot(isSelected)
-                            }
-                            if (index != AppLanguage.entries.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                val installedCount = state.installedDevStacks.count { it != DevStack.WEB }
-                SettingsAccordion(
-                    title = stringResource(R.string.settings_tools),
-                    subtitle = stringResource(R.string.tools_subtitle, installedCount),
-                    icon = Icons.Default.Code,
-                    expanded = expanded == SettingsSection.TOOLS,
-                    onClick = { toggle(SettingsSection.TOOLS) },
-                ) {
-                    Text(stringResource(R.string.st_tools_included_note), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
-                    DevStack.entries.forEachIndexed { index, stack ->
-                        val installed = stack in state.installedDevStacks
-                        val installing = state.devStackInstalling == stack
-                        val removing = installing && state.devStackRemoving
-                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(stack.localizedLabel(), fontWeight = FontWeight.SemiBold)
-                                Text(stack.localizedInstallsSummary(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            when {
-                                removing -> Text(stringResource(R.string.tools_removing), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                installing -> Text("${(state.devStackProgress * 100).toInt()}%", color = PocketOrange, fontWeight = FontWeight.Bold)
-                                installed && stack == DevStack.WEB -> Text(stringResource(R.string.tools_included), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                installed -> TextButton(
-                                    onClick = { stackPendingRemoval = stack },
-                                    enabled = state.devStackInstalling == null,
-                                ) { Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error) }
-                                else -> OutlinedButton(onClick = { onInstallDevStack(stack) }, enabled = state.devStackInstalling == null) { Text(stringResource(R.string.action_add)) }
-                            }
-                        }
-                        if (installing) {
-                            Spacer(Modifier.height(4.dp))
-                            LinearProgressIndicator(
-                                progress = { state.devStackProgress.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(7.dp),
-                                color = PocketOrange,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            )
-                            Spacer(Modifier.height(9.dp))
-                            state.devStackBytes?.let { (downloaded, total) ->
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                ) {
-                                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text(
-                                                stringResource(R.string.st_transfer_progress, formatTransferMb(downloaded), formatTransferMb(total)),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontFamily = FontFamily.Monospace,
-                                            )
-                                            state.devStackBytesPerSecond?.takeIf { it > 0L }?.let { speed ->
-                                                Text(
-                                                    stringResource(R.string.st_transfer_speed_eta, formatTransferSpeed(speed), formatTransferEta(downloaded, total, speed)),
-                                                    fontSize = 11.sp,
-                                                    color = PocketOrange,
-                                                    fontFamily = FontFamily.Monospace,
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            state.devStackMessage ?: stringResource(R.string.st_downloading),
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            } ?: Text(
-                                state.devStackMessage ?: stringResource(R.string.st_processing),
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (index != DevStack.entries.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    }
-                }
-            }
-
-            item {
-                SettingsAccordion(
-                    title = stringResource(R.string.settings_runtime),
-                    subtitle = "Ubuntu 20.04 PRoot · ARM64",
-                    icon = Icons.Default.Terminal,
-                    expanded = expanded == SettingsSection.RUNTIME,
-                    onClick = { toggle(SettingsSection.RUNTIME) },
-                ) {
-                    RuntimeInfoRow(stringResource(R.string.runtime_architecture), "ARM64 (aarch64)")
-                    RuntimeInfoRow(stringResource(R.string.runtime_environment), "Ubuntu 20.04 PRoot")
-                    RuntimeInfoRow(
-                        stringResource(R.string.runtime_active_agent),
-                        state.agentKind.localizedTitle() + if (state.installedAgentVersions.containsKey(state.agentKind)) "" else " · " + stringResource(R.string.st_not_installed),
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Text(
-                        stringResource(R.string.runtime_installed_agents),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (state.installedAgentVersions.isEmpty()) {
-                        RuntimeInfoRow(stringResource(R.string.st_status), stringResource(R.string.st_no_verified_agent))
-                    } else {
-                        AgentKind.entries.forEach { agent ->
-                            state.installedAgentVersions[agent]?.let { version ->
-                                RuntimeInfoRow(agent.localizedTitle(), "v$version")
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { onClearTerminal(); terminalCleared = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.DeleteSweep, null, Modifier.size(17.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text(if (terminalCleared) stringResource(R.string.runtime_history_cleared) else stringResource(R.string.runtime_clear_history))
-                    }
-                    OutlinedButton(
-                        onClick = { showReliabilityHelp = !showReliabilityHelp },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.runtime_advanced_reliability))
-                    }
-                    AnimatedVisibility(showReliabilityHelp) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                stringResource(R.string.st_reliability_help),
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Button(
-                                onClick = {
-                                    runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-                                        .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text(stringResource(R.string.st_open_developer_options)) }
-                        }
-                    }
-                }
-            }
-
-            if (BuildConfig.DEBUG) {
-                item {
-                    DebugUpdateChannelSection(
-                        initialUrl = initialDebugUpdateManifestUrl,
-                        onSave = onSetDebugUpdateManifestUrl,
-                        onClear = onClearDebugUpdateManifestUrl,
-                    )
-                }
-            }
-
-            item {
-                Surface(
-                    color = Color.Transparent,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Settings, null, Modifier.size(20.dp), tint = PocketOrange)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Mobile Harness", fontWeight = FontWeight.SemiBold)
-                            Text(stringResource(R.string.settings_app_desc), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Text("v${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.PRIVACY_POLICY_URL)),
+                                Icon(
+                                    Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = stringResource(R.string.settings_privacy),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Default.PrivacyTip,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.settings_privacy), fontWeight = FontWeight.Medium)
-                        Text(
-                            stringResource(R.string.settings_privacy_desc),
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
-                    Icon(
-                        Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = stringResource(R.string.settings_privacy),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
-                Spacer(Modifier.height(18.dp))
             }
         }
     }
@@ -593,39 +647,42 @@ private fun DeveloperDiagnosticsContent(
         }
     }
     DiagnosticsCard(stringResource(R.string.diagnostics_memory)) {
-        RuntimeInfoRow(stringResource(R.string.diagnostics_app_memory), formatDiagnosticBytes(diagnostics.appPssBytes))
+        RuntimeInfoRow(stringResource(R.string.diagnostics_app_memory), formatDiagnosticBytes(diagnostics.appPssBytes), monospaceValue = true)
         RuntimeInfoRow(
             stringResource(R.string.diagnostics_java_heap),
             "${formatDiagnosticBytes(diagnostics.javaHeapBytes)} / ${formatDiagnosticBytes(diagnostics.javaHeapMaxBytes)}",
+            monospaceValue = true,
         )
     }
     DiagnosticsCard(stringResource(R.string.diagnostics_processes)) {
         Text(
             if (diagnostics.activeProcesses.isEmpty()) stringResource(R.string.diagnostics_no_processes)
             else diagnostics.activeProcesses.joinToString(" · "),
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = ExpressiveMonoFontFamily,
             color = if (diagnostics.activeProcesses.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.height(10.dp))
-        OutlinedButton(onClick = onStopInactiveProcesses, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onStopInactiveProcesses, shape = CircleShape, modifier = Modifier.fillMaxWidth().height(46.dp)) {
             Text(stringResource(R.string.diagnostics_stop_inactive))
         }
     }
     DiagnosticsCard(stringResource(R.string.diagnostics_buffers)) {
-        RuntimeInfoRow(stringResource(R.string.diagnostics_messages), diagnostics.messageCount.toString())
-        RuntimeInfoRow(stringResource(R.string.diagnostics_live_activity), diagnostics.liveActivityCount.toString())
-        RuntimeInfoRow(stringResource(R.string.diagnostics_terminal_buffer), formatDiagnosticBytes(diagnostics.terminalBufferBytes))
-        RuntimeInfoRow(stringResource(R.string.diagnostics_build_log), formatDiagnosticBytes(diagnostics.buildLogBytes))
-        RuntimeInfoRow(stringResource(R.string.diagnostics_logcat_lines), diagnostics.logcatLines.toString())
-        RuntimeInfoRow(stringResource(R.string.diagnostics_file_entries), diagnostics.fileEntries.toString())
+        RuntimeInfoRow(stringResource(R.string.diagnostics_messages), diagnostics.messageCount.toString(), monospaceValue = true)
+        RuntimeInfoRow(stringResource(R.string.diagnostics_live_activity), diagnostics.liveActivityCount.toString(), monospaceValue = true)
+        RuntimeInfoRow(stringResource(R.string.diagnostics_terminal_buffer), formatDiagnosticBytes(diagnostics.terminalBufferBytes), monospaceValue = true)
+        RuntimeInfoRow(stringResource(R.string.diagnostics_build_log), formatDiagnosticBytes(diagnostics.buildLogBytes), monospaceValue = true)
+        RuntimeInfoRow(stringResource(R.string.diagnostics_logcat_lines), diagnostics.logcatLines.toString(), monospaceValue = true)
+        RuntimeInfoRow(stringResource(R.string.diagnostics_file_entries), diagnostics.fileEntries.toString(), monospaceValue = true)
     }
     DiagnosticsCard(stringResource(R.string.diagnostics_runtime_cache)) {
-        RuntimeInfoRow(stringResource(R.string.diagnostics_cached_output), formatDiagnosticBytes(diagnostics.runtimeCacheBytes))
+        RuntimeInfoRow(stringResource(R.string.diagnostics_cached_output), formatDiagnosticBytes(diagnostics.runtimeCacheBytes), monospaceValue = true)
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
             onClick = onClearRuntimeCache,
             enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            modifier = Modifier.fillMaxWidth().height(46.dp),
         ) {
             Icon(Icons.Default.DeleteSweep, null, Modifier.size(17.dp))
             Spacer(Modifier.width(7.dp))
@@ -634,7 +691,7 @@ private fun DeveloperDiagnosticsContent(
         if (busy) {
             Text(
                 stringResource(R.string.diagnostics_cache_disabled),
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -642,7 +699,8 @@ private fun DeveloperDiagnosticsContent(
     DiagnosticsCard(stringResource(R.string.diagnostics_recent_exit)) {
         Text(
             diagnostics.recentExit ?: stringResource(R.string.diagnostics_no_recent_exit),
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = ExpressiveMonoFontFamily,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -652,12 +710,12 @@ private fun DeveloperDiagnosticsContent(
 private fun DiagnosticsCard(title: String, content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(10.dp))
             content()
         }
@@ -695,27 +753,43 @@ private fun SettingsAccordion(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
     ) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable(onClick = onClick)
+                    .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), modifier = Modifier.size(40.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                         if (showDot) {
                             Spacer(Modifier.width(6.dp))
                             Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape))
                         }
                     }
-                    Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 Icon(
                     if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
@@ -723,9 +797,13 @@ private fun SettingsAccordion(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            AnimatedVisibility(expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(tween(150)) + expandVertically(spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioNoBouncy)),
+                exit = fadeOut(tween(120)) + shrinkVertically(spring(stiffness = Spring.StiffnessMedium, dampingRatio = Spring.DampingRatioNoBouncy)),
+            ) {
                 Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
                 }
             }
@@ -734,373 +812,69 @@ private fun SettingsAccordion(
 }
 
 @Composable
-private fun AntigravityConnectionSettings(
-    state: AppUiState,
-    code: String,
-    onCode: (String) -> Unit,
-    onStartLogin: () -> Unit,
-    onSubmitCode: () -> Unit,
-    onLogout: () -> Unit,
-    onRefreshModels: () -> Unit,
-    onSetModel: (String) -> Unit,
-    onSetEffort: (String) -> Unit,
-) {
-    val clipboard = LocalClipboardManager.current
-    val auth = state.antigravityAuth
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        shape = RoundedCornerShape(24.dp),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.st_official_antigravity_cli), fontWeight = FontWeight.SemiBold)
-            Text(
-                auth.message ?: if (auth.status == AntigravityAuthStatus.SIGNED_IN) {
-                    auth.accountEmail?.let { stringResource(R.string.st_connected_as, it) } ?: stringResource(R.string.st_google_account_connected)
-                } else stringResource(R.string.st_sign_in_google_flow),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            when (auth.status) {
-                AntigravityAuthStatus.SIGNED_IN -> OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.st_log_out_antigravity))
-                }
-                AntigravityAuthStatus.STARTING, AntigravityAuthStatus.COMPLETING -> {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                AntigravityAuthStatus.AWAITING_CODE -> {
-                    auth.authorizationUrl?.let { url ->
-                        OutlinedButton(
-                            onClick = { clipboard.setText(AnnotatedString(url)) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(stringResource(R.string.st_copy_google_signin_url)) }
-                    }
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = onCode,
-                        label = { Text(stringResource(R.string.st_one_time_auth_code)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Button(onClick = onSubmitCode, enabled = code.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.st_complete_signin))
-                    }
-                }
-                AntigravityAuthStatus.SIGNED_OUT, AntigravityAuthStatus.ERROR -> Button(
-                    onClick = onStartLogin,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (auth.status == AntigravityAuthStatus.ERROR) stringResource(R.string.st_reconnect_google) else stringResource(R.string.agent_google_signin)) }
-            }
-        }
-    }
-
-    if (auth.status == AntigravityAuthStatus.SIGNED_IN) {
-        Text(stringResource(R.string.st_model), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(
-            value = state.antigravityModel,
-            onValueChange = onSetModel,
-            label = { Text(stringResource(R.string.st_antigravity_model_id)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedButton(
-            onClick = onRefreshModels,
-            enabled = !state.antigravityModelsLoading,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            if (state.antigravityModelsLoading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            else Icon(Icons.Default.Refresh, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(7.dp))
-            Text(stringResource(R.string.provider_refresh_models))
-        }
-        state.antigravityModels.forEach { model ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onSetModel(model) }.padding(vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(model, Modifier.weight(1f), fontSize = 12.sp)
-                SelectionDot(state.antigravityModel == model)
-            }
-        }
-        Text(stringResource(R.string.st_reasoning_effort), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("low", "medium", "high").forEach { effort ->
-                OutlinedButton(onClick = { onSetEffort(effort) }, modifier = Modifier.weight(1f)) {
-                    Text(
-                        when (effort) {
-                            "low" -> stringResource(R.string.st_effort_low)
-                            "medium" -> stringResource(R.string.st_effort_medium)
-                            "high" -> stringResource(R.string.st_effort_high)
-                            else -> effort
-                        },
-                    )
-                }
-            }
-        }
-    }
-
-    Surface(color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f), shape = RoundedCornerShape(20.dp)) {
-        Text(
-            stringResource(R.string.st_antigravity_approval_warning),
-            Modifier.fillMaxWidth().padding(12.dp),
-            color = MaterialTheme.colorScheme.onErrorContainer,
-            fontSize = 11.sp,
-        )
-    }
-}
-
-@Composable
-private fun ConnectionSettings(
-    state: AppUiState,
-    selectedKind: ProviderKind,
-    baseUrl: String,
-    model: String,
-    dshApi: String,
-    apiKey: String,
-    models: List<DiscoveredModel>,
-    isDiscovering: Boolean,
-    isValidating: Boolean,
-    status: String?,
-    statusOk: Boolean,
-    savedKeys: List<ApiKeyInfo>,
-    newKeyName: String,
-    newApiKey: String,
-    newKeyVisible: Boolean,
-    onPing: () -> Unit,
-    onProvider: (ProviderKind) -> Unit,
-    onBaseUrl: (String) -> Unit,
-    onModel: (String) -> Unit,
-    onDshApi: (String) -> Unit,
-    onNewKeyName: (String) -> Unit,
-    onNewApiKey: (String) -> Unit,
-    onToggleNewKey: () -> Unit,
-    onAddKey: () -> Unit,
-    onActivateKey: (String) -> Unit,
-    onRemoveKey: (String) -> Unit,
-    onModels: () -> Unit,
-    onValidate: () -> Unit,
-) {
-    val visibleKinds = remember(state.agentKind) { providersForAgent(state.agentKind) }
-    var providerExpanded by rememberSaveable { mutableStateOf(false) }
-    var addKeyExpanded by rememberSaveable(savedKeys.isEmpty()) { mutableStateOf(savedKeys.isEmpty()) }
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), shape = RoundedCornerShape(24.dp)) {
-        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(
-                when (state.apiPingStatus) {
-                    ApiPingStatus.OK -> Color(0xFF58C9A3)
-                    ApiPingStatus.FAILED -> MaterialTheme.colorScheme.error
-                    ApiPingStatus.PINGING -> PocketOrange
-                    ApiPingStatus.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
-                }, CircleShape,
-            ))
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.provider_active_connection), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(state.provider.model.ifBlank { stringResource(R.string.st_not_configured) }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                state.activeApiKeyName?.let { name ->
-                    Text(stringResource(R.string.st_key_label, name), fontSize = 11.sp, color = PocketOrange, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                state.apiPingMessage?.let {
-                    Text(it, fontSize = 11.sp, color = if (state.apiPingStatus == ApiPingStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            OutlinedButton(onClick = onPing, enabled = state.apiPingStatus != ApiPingStatus.PINGING, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                Text(if (state.apiPingStatus == ApiPingStatus.PINGING) stringResource(R.string.provider_testing) else stringResource(R.string.action_test))
-            }
-        }
-    }
-
-    Text(stringResource(R.string.provider_label), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable { providerExpanded = !providerExpanded },
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        border = BorderStroke(1.dp, if (providerExpanded) PocketOrange else MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(selectedKind.localizedTitle(), fontWeight = FontWeight.SemiBold)
-                Text(selectedKind.localizedSubtitle(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-            Icon(if (providerExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, stringResource(R.string.st_choose_provider))
-        }
-    }
-    AnimatedVisibility(providerExpanded) {
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)) {
-            Column {
-                visibleKinds.forEachIndexed { index, kind ->
-                Row(
-                    Modifier.fillMaxWidth().clickable {
-                        onProvider(kind)
-                        providerExpanded = false
-                    }.padding(horizontal = 13.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(kind.localizedTitle(), fontWeight = FontWeight.Medium)
-                        Text(kind.localizedSubtitle(), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                    SelectionDot(selectedKind == kind)
-                }
-                if (index != visibleKinds.lastIndex) HorizontalDivider(Modifier.padding(start = 13.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-            }
-            }
-        }
-    }
-
-    if (selectedKind.fixedBaseUrl) {
-        Text(
-            selectedKind.defaultBaseUrl,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    } else {
-        OutlinedTextField(baseUrl, onBaseUrl, label = { Text(stringResource(R.string.provider_base_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    }
-    if (state.agentKind == AgentKind.DEEPSEEK_HARNESS && selectedKind in DSH_PROTOCOL_PROVIDERS) {
-        Text(stringResource(R.string.provider_gateway_protocol), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)) {
-            Column {
-                listOf("anthropic-messages", "openai-completions", "openai-responses").forEach { option ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onDshApi(option) }.padding(horizontal = 13.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(option, Modifier.weight(1f), fontSize = 13.sp)
-                        SelectionDot(dshApi == option)
-                    }
-                }
-            }
-        }
-    }
-    Text(stringResource(R.string.st_model), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    OutlinedTextField(model, onModel, label = { Text(stringResource(R.string.provider_model_id)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedButton(onClick = onModels, enabled = baseUrl.isNotBlank() && apiKey.isNotBlank() && !isDiscovering, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-        if (isDiscovering) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        else Icon(if (models.isEmpty()) Icons.Default.Search else Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(7.dp))
-        Text(if (models.isEmpty()) stringResource(R.string.provider_find_models) else stringResource(R.string.provider_available_models_count, models.size))
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.provider_api_keys), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.st_saved_keys_failover, savedKeys.size), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        OutlinedButton(onClick = { addKeyExpanded = !addKeyExpanded }) {
-            Text(if (addKeyExpanded) stringResource(R.string.action_cancel) else stringResource(R.string.provider_add_key))
-        }
-    }
-    if (savedKeys.isNotEmpty()) {
-        Text(stringResource(R.string.st_saved_api_keys), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)) {
-            Column {
-                savedKeys.forEachIndexed { index, key ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onActivateKey(key.id) }.padding(start = 13.dp, top = 9.dp, bottom = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(key.name, fontWeight = FontWeight.Medium)
-                            Text(
-                                if (key.isActive) stringResource(R.string.st_active_now_switch) else stringResource(R.string.st_tap_to_make_active),
-                                fontSize = 11.sp,
-                                color = if (key.isActive) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        SelectionDot(key.isActive)
-                        IconButton(onClick = { onRemoveKey(key.id) }) {
-                            Icon(Icons.Default.DeleteSweep, stringResource(R.string.st_remove_named, key.name), Modifier.size(18.dp))
-                        }
-                    }
-                    if (index != savedKeys.lastIndex) HorizontalDivider(Modifier.padding(start = 13.dp))
-                }
-            }
-        }
-    }
-    AnimatedVisibility(addKeyExpanded) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(
-                newKeyName,
-                onNewKeyName,
-                label = { Text(stringResource(R.string.provider_key_name)) },
-                placeholder = { Text(stringResource(R.string.st_key_name_placeholder)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                newApiKey,
-                onNewApiKey,
-                label = { Text(stringResource(R.string.provider_api_key)) },
-                singleLine = true,
-                visualTransformation = if (newKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    IconButton(onClick = onToggleNewKey) {
-                        Icon(if (newKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, stringResource(R.string.st_show_hide_new_key))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(
-                onClick = {
-                    onAddKey()
-                    addKeyExpanded = false
-                },
-                enabled = newKeyName.isNotBlank() && newApiKey.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-            ) {
-                Text(stringResource(R.string.st_save_api_key))
-            }
-        }
-    }
-    if (status != null) {
-        Text(status, fontSize = 12.sp, color = if (statusOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-    }
-    Button(
-        onClick = onValidate,
-        enabled = baseUrl.isNotBlank() && model.isNotBlank() && apiKey.isNotBlank() && !isDiscovering && !isValidating,
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-    ) {
-        if (isValidating) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(if (isValidating) stringResource(R.string.st_checking_connection_plain) else stringResource(R.string.st_test_connection_and_save))
-    }
-}
-
-@Composable
 private fun SelectionDot(selected: Boolean) {
     Box(
-        Modifier.size(20.dp).border(if (selected) 2.dp else 1.dp, if (selected) PocketOrange else MaterialTheme.colorScheme.outline, CircleShape),
+        Modifier
+            .size(20.dp)
+            .border(
+                if (selected) 2.dp else 1.5.dp,
+                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                CircleShape,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) Box(Modifier.size(9.dp).background(PocketOrange, CircleShape))
+        if (selected) Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
     }
 }
 
 @Composable
 private fun ModernThemeChoice(title: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "themeBg",
+    )
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .testTag("theme_choice_${title.lowercase()}"),
         shape = RoundedCornerShape(20.dp),
-        color = if (selected) PocketOrange.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) PocketOrange else MaterialTheme.colorScheme.outlineVariant),
+        color = bg,
+        border = BorderStroke(
+            if (selected) 1.5.dp else 1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
     ) {
-        Column(Modifier.padding(vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, title, Modifier.size(20.dp), tint = if (selected) PocketOrange else MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(5.dp))
-            Text(title, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                icon,
+                title,
+                Modifier.size(22.dp),
+                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
 
 @Composable
-private fun RuntimeInfoRow(label: String, value: String) {
+private fun RuntimeInfoRow(label: String, value: String, monospaceValue: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-        Text(value, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+        Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Text(
+            value,
+            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = if (monospaceValue) ExpressiveMonoFontFamily else MaterialTheme.typography.bodySmall.fontFamily,
+        )
     }
 }
 
@@ -1122,20 +896,21 @@ private fun DebugUpdateChannelSection(
     ) {
         Text(
             stringResource(R.string.st_update_channel_help),
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         OutlinedTextField(
             value = url,
             onValueChange = { url = it },
             label = { Text(stringResource(R.string.st_manifest_url)) },
             placeholder = { Text("https://your-tunnel.example/mobile-harness-update.json") },
             singleLine = true,
+            shape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1143,29 +918,31 @@ private fun DebugUpdateChannelSection(
             Button(
                 onClick = { onSave(url) },
                 enabled = url.startsWith("https://"),
-                modifier = Modifier.weight(1f),
+                shape = CircleShape,
+                modifier = Modifier.weight(1f).height(46.dp),
             ) {
                 Text(if (isOverridden) stringResource(R.string.st_replace) else stringResource(R.string.st_use_and_check))
             }
             OutlinedButton(
                 onClick = onClear,
                 enabled = isOverridden,
-                modifier = Modifier.weight(1f),
+                shape = CircleShape,
+                modifier = Modifier.weight(1f).height(46.dp),
             ) {
                 Text(stringResource(R.string.st_reset))
             }
         }
         if (isOverridden) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(R.string.st_current_url, initialUrl),
-                fontSize = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = ExpressiveMonoFontFamily,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
-
 
 @Composable
 private fun LocalToolsSettingsCard() {
@@ -1192,34 +969,39 @@ private fun LocalToolsSettingsCard() {
         }
     }
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Local Engine & Tools Backup", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text("Test offline engine, export diagnostics, or back up PRoot packages.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Local Engine & Tools Backup", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+            Text("Test offline engine, export diagnostics, or back up PRoot packages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
                         scope.launch {
-                            val ok = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val c = URL("http://127.0.0.1:8080/health").openConnection() as HttpURLConnection
-                                    c.connectTimeout = 800; c.readTimeout = 800; c.responseCode == 200
-                                }.getOrDefault(false)
+                            val engine = com.jarves.mh.runtime.LocalLlmService.syncWithHealth(context)
+                            msg = when (engine.phase) {
+                                com.jarves.mh.runtime.LocalEnginePhase.READY ->
+                                    "Ready: ${engine.modelName} (${engine.ramRssMb} MB RAM)"
+                                com.jarves.mh.runtime.LocalEnginePhase.STARTING,
+                                com.jarves.mh.runtime.LocalEnginePhase.LOADING ->
+                                    "Loading ${engine.modelName} (${engine.loadDurationSeconds}s)…"
+                                com.jarves.mh.runtime.LocalEnginePhase.ERROR ->
+                                    "Engine error: ${engine.errorMessage ?: "stopped"}"
+                                else -> "Offline AI engine is idle."
                             }
-                            msg = if (ok) "Offline AI engine is running!" else "Offline AI engine is stopped."
                         }
                     },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.weight(1f),
-                ) { Text("Test Engine", fontSize = 12.sp) }
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) { Text("Test Engine", style = MaterialTheme.typography.labelMedium) }
                 Button(
                     onClick = { msg = AppLogExporter.export(context) },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.weight(1f),
-                ) { Text("Export Log", fontSize = 12.sp) }
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) { Text("Export Log", style = MaterialTheme.typography.labelMedium) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
@@ -1238,17 +1020,17 @@ private fun LocalToolsSettingsCard() {
                             }
                         }
                     },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.weight(1f),
-                ) { Text("Backup Tools", fontSize = 12.sp) }
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) { Text("Backup Tools", style = MaterialTheme.typography.labelMedium) }
                 OutlinedButton(
                     onClick = { toolsPicker.launch(arrayOf("*/*")) },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.weight(1f),
-                ) { Text("Import Tools", fontSize = 12.sp) }
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) { Text("Import Tools", style = MaterialTheme.typography.labelMedium) }
             }
             if (msg.isNotEmpty()) {
-                Text(msg, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                Text(msg, style = MaterialTheme.typography.labelSmall, fontFamily = ExpressiveMonoFontFamily, color = MaterialTheme.colorScheme.primary)
             }
         }
     }

@@ -78,7 +78,8 @@ class AgentAccessibilityService : AccessibilityService() {
         val listener = eventListener ?: return
 
         // Filter out events from our own app
-        if (event.packageName?.toString() == ownPackageName) return
+        val pkg = event.packageName?.toString()
+        if (pkg == applicationContext.packageName || pkg == ownPackageName) return
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
