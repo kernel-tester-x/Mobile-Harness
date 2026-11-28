@@ -492,7 +492,8 @@ fun ChatHistoryDrawerOverlay(
     }
 
     renamingChat?.let { target ->
-        var titleDraft by remember(target.id) { mutableStateOf(target.localizedTitle()) }
+        val initialTitle = target.localizedTitle()
+        var titleDraft by remember(target.id) { mutableStateOf(initialTitle) }
         AlertDialog(
             onDismissRequest = { renamingChat = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,

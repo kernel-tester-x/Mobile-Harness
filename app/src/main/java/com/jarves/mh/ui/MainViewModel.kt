@@ -4068,7 +4068,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             listOf(ProjectChat(title = str(R.string.vm_new_chat)))
         }.let(::sortChatsPinnedFirst)
         preferences.saveProjectChats(project.id, ensured)
-        preferences.deleteMessages(project.id, chatId)
+        preferences.saveMessages(project.id, chatId, emptyList())
         val nextActiveId = if (current.activeChatId == chatId) ensured.first().id else current.activeChatId
         val nextMessages = if (current.activeChatId == chatId) {
             preferences.loadMessages(project.id, nextActiveId.orEmpty()).ifEmpty {

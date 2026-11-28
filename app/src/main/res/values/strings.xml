@@ -388,4 +388,6 @@
     <string name="accessibility_service_description">Enables screen reading, UI automation, and remote control via HTTP bridge for the Kintix Studio coding agent.</string>
     <string name="provider_title_local_ai">Local AI (Offline)</string>
     <string name="provider_subtitle_local_ai">On-device GGUF coding models via llama-server</string>
+    <string name="st_refresh">Refresh</string>
+    <string name="st_discover_models">Discover models</string>
 </resources>

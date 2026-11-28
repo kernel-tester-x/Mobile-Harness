@@ -347,7 +347,7 @@ fun QuickModelPickerSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (engineState.isRunning || engineState.isStartingOrLoading) {
+                            if (engineState.running || engineState.isStartingOrLoading) {
                                 OutlinedButton(
                                     onClick = { LocalLlmService.stop(context) },
                                     shape = CircleShape,
