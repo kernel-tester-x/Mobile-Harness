@@ -49,7 +49,7 @@ android {
             }
         }
         create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
+            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
@@ -84,6 +84,13 @@ android {
             "TEST_OPENROUTER_API_KEY",
             "\"\"",
         )
+    }
+
+    flavorDimensions += "runtimeDelivery"
+    productFlavors {
+        create("online") {
+            dimension = "runtimeDelivery"
+        }
     }
 
     buildTypes {
