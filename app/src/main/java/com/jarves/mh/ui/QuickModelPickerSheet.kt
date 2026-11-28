@@ -347,7 +347,7 @@ fun QuickModelPickerSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (engineState.running || engineState.isStartingOrLoading) {
+                            if ((engineState.phase.name == "READY" || engineState.phase.name == "RUNNING") || engineState.isStartingOrLoading) {
                                 OutlinedButton(
                                     onClick = { LocalLlmService.stop(context) },
                                     shape = CircleShape,
@@ -458,8 +458,15 @@ fun QuickModelPickerSheet(
                                     val key = getSavedApiKey(state.provider.kind)
                                     val res = onDiscoverModels(state.provider, key)
                                     discovering = false
-                                    discoveredModels = res.models
-                                    discoveryMessage = res.message
+                                    when (res) {
+                                        is com.jarves.mh.network.ModelDiscoveryResult.Success -> {
+                                            discoveredModels = res.models
+                                            discoveryMessage = null
+                                        }
+                                        is com.jarves.mh.network.ModelDiscoveryResult.Failure -> {
+                                            discoveryMessage = res.message
+                                        }
+                                    }
                                 }
                             },
                             enabled = !discovering,
