@@ -569,7 +569,7 @@ fun PocketTheme(
                 typography = typography,
                 shapes = ExpressiveShapes,
             ) {
-                KintixAmbientCanvas(content = content)
+                KintixAmbientCanvas { content() }
             }
         }
     }
