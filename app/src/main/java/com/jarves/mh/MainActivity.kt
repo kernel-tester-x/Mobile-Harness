@@ -23,6 +23,10 @@ import com.jarves.mh.ui.AppStrings
 import com.jarves.mh.ui.LocaleHelper
 import com.jarves.mh.ui.MainViewModel
 import com.jarves.mh.ui.PocketDevApp
+import com.jarves.mh.ui.glass.GlassSettings
+import com.jarves.mh.ui.glass.MotionSettings
+import com.jarves.mh.ui.theme.AppFont
+import com.jarves.mh.ui.theme.ClearAppearance
 import com.jarves.mh.ui.theme.PocketTheme
 
 class MainActivity : ComponentActivity() {
@@ -38,6 +42,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        GlassSettings.load(this)
+        MotionSettings.load(this)
+        AppFont.load(this)
+        ClearAppearance.load(this)
         enableEdgeToEdge()
         setContent {
             val vm = mainViewModel

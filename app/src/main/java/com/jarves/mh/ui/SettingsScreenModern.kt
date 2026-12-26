@@ -20,6 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -115,7 +117,25 @@ import com.jarves.mh.network.DiscoveredModel
 import com.jarves.mh.network.ModelDiscoveryResult
 import com.jarves.mh.runtime.AntigravityAuthStatus
 import com.jarves.mh.runtime.AppLogExporter
+import com.jarves.mh.ui.glass.ArtefactGlassStyle
+import com.jarves.mh.ui.glass.EasedTopScrim
+import com.jarves.mh.ui.glass.Feel
+import com.jarves.mh.ui.glass.GlassChip
+import com.jarves.mh.ui.glass.GlassPill
+import com.jarves.mh.ui.glass.GlassSettings
+import com.jarves.mh.ui.glass.GlassStage
+import com.jarves.mh.ui.glass.GlassToggle
+import com.jarves.mh.ui.glass.MotionSettings
+import com.jarves.mh.ui.glass.MotionStyle
+import com.jarves.mh.ui.glass.Squircle
+import com.jarves.mh.ui.glass.Wallpaper
+import com.jarves.mh.ui.glass.rememberFeel
+import com.jarves.mh.ui.theme.AppFont
 import com.jarves.mh.ui.theme.AppLanguage
+import com.jarves.mh.ui.theme.Candy
+import com.jarves.mh.ui.theme.ClearAppearance
+import com.jarves.mh.ui.theme.ClearType
+import com.jarves.mh.ui.theme.clear
 import com.jarves.mh.ui.theme.AppThemeMode
 import com.jarves.mh.ui.theme.ExpressiveMonoFontFamily
 import com.jarves.mh.ui.theme.PocketGreen
@@ -201,9 +221,11 @@ fun SettingsScreen(
         expanded = if (expanded == section) null else section
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
+    Box(Modifier.fillMaxSize()) {
+        EasedTopScrim(modifier = Modifier.align(Alignment.TopCenter))
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
             TopAppBar(
                 modifier = Modifier.statusBarsPadding().padding(top = 4.dp),
                 title = {
@@ -238,7 +260,7 @@ fun SettingsScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
     ) { padding ->
@@ -254,30 +276,32 @@ fun SettingsScreen(
                     .widthIn(max = 820.dp)
                     .imePadding(),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
+                    start = 20.dp,
                     top = 8.dp,
-                    end = 16.dp,
+                    end = 20.dp,
                     bottom = bottomInset + 20.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
+                    val activeGlassName = ArtefactGlassStyle.Presets.indexOf(GlassSettings.style)
+                        .let { idx -> ArtefactGlassStyle.PresetNames.getOrElse(idx) { "Crystal" } }
+                    val appearanceSummary = if (ClearAppearance.clean) {
+                        "Clean · ${state.themeMode.name.lowercase().replaceFirstChar { it.uppercase() }}"
+                    } else {
+                        "Liquid Glass · $activeGlassName · ${GlassSettings.wallpaper.name}"
+                    }
                     SettingsAccordion(
                         title = stringResource(R.string.settings_appearance),
-                        subtitle = when (state.themeMode) {
-                            AppThemeMode.DARK -> stringResource(R.string.theme_dark_subtitle)
-                            AppThemeMode.LIGHT -> stringResource(R.string.theme_light_subtitle)
-                            AppThemeMode.SYSTEM -> stringResource(R.string.theme_system_subtitle)
-                        },
+                        subtitle = appearanceSummary,
                         icon = Icons.Default.Tune,
                         expanded = expanded == SettingsSection.APPEARANCE,
                         onClick = { toggle(SettingsSection.APPEARANCE) },
                     ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ModernThemeChoice(stringResource(R.string.theme_dark), Icons.Default.DarkMode, state.themeMode == AppThemeMode.DARK, { onSetThemeMode(AppThemeMode.DARK) }, Modifier.weight(1f))
-                            ModernThemeChoice(stringResource(R.string.theme_light), Icons.Default.LightMode, state.themeMode == AppThemeMode.LIGHT, { onSetThemeMode(AppThemeMode.LIGHT) }, Modifier.weight(1f))
-                            ModernThemeChoice(stringResource(R.string.theme_system), Icons.Default.PhoneAndroid, state.themeMode == AppThemeMode.SYSTEM, { onSetThemeMode(AppThemeMode.SYSTEM) }, Modifier.weight(1f))
-                        }
+                        ArtefactAppearanceStudio(
+                            themeMode = state.themeMode,
+                            onSetThemeMode = onSetThemeMode,
+                        )
                     }
                 }
 
@@ -624,6 +648,7 @@ fun SettingsScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -750,18 +775,22 @@ private fun SettingsAccordion(
     showDot: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val feel = rememberFeel()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        shape = Squircle(28.dp),
+        color = clear.desk,
+        border = BorderStroke(1.dp, clear.line),
     ) {
         Column {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
-                    .clickable(onClick = onClick)
+                    .clickable {
+                        feel(Feel.Tick)
+                        onClick()
+                    }
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1034,4 +1063,203 @@ private fun LocalToolsSettingsCard() {
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ArtefactAppearanceStudio(
+    themeMode: AppThemeMode,
+    onSetThemeMode: (AppThemeMode) -> Unit,
+) {
+    val context = LocalContext.current
+    val feel = rememberFeel()
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Live interactive Liquid Glass preview
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(112.dp)
+                .clip(Squircle(20.dp))
+                .border(1.dp, clear.line, Squircle(20.dp)),
+        ) {
+            GlassStage(
+                wallpaper = GlassSettings.wallpaper,
+                content = {
+                    Box(Modifier.fillMaxSize())
+                },
+                chrome = {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LiquidGlassSurface(
+                            shape = Squircle(18.dp),
+                            highlightBorder = true,
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                Text(
+                                    text = "Artefact Glass",
+                                    style = ClearType.BodyStrong,
+                                    color = clear.ink,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                Text(
+                                    text = if (ClearAppearance.clean) "Clean mode" else "Live refraction",
+                                    style = ClearType.Caption,
+                                    color = clear.inkSoft,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                        GlassPill(
+                            label = "Pulse",
+                            tint = Candy.Sky,
+                            onClick = { feel(Feel.Bloom) },
+                        )
+                    }
+                },
+            )
+        }
+
+        // Theme mode
+        StudioSectionLabel("Theme")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModernThemeChoice(stringResource(R.string.theme_dark), Icons.Default.DarkMode, themeMode == AppThemeMode.DARK, { feel(Feel.Tick); onSetThemeMode(AppThemeMode.DARK) }, Modifier.weight(1f))
+            ModernThemeChoice(stringResource(R.string.theme_light), Icons.Default.LightMode, themeMode == AppThemeMode.LIGHT, { feel(Feel.Tick); onSetThemeMode(AppThemeMode.LIGHT) }, Modifier.weight(1f))
+            ModernThemeChoice(stringResource(R.string.theme_system), Icons.Default.PhoneAndroid, themeMode == AppThemeMode.SYSTEM, { feel(Feel.Tick); onSetThemeMode(AppThemeMode.SYSTEM) }, Modifier.weight(1f))
+        }
+
+        // Surface Mode (Liquid Glass vs Clean)
+        StudioSectionLabel("Surface")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GlassChip(
+                label = "Liquid Glass",
+                selected = !ClearAppearance.clean,
+                onClick = { ClearAppearance.update(context, false) },
+            )
+            GlassChip(
+                label = "Clean",
+                selected = ClearAppearance.clean,
+                onClick = { ClearAppearance.update(context, true) },
+            )
+        }
+
+        // Glass Look preset
+        if (!ClearAppearance.clean) {
+            StudioSectionLabel("Glass Look")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ArtefactGlassStyle.Presets.forEachIndexed { index, preset ->
+                    val name = ArtefactGlassStyle.PresetNames.getOrElse(index) { "Preset" }
+                    GlassChip(
+                        label = name,
+                        selected = GlassSettings.style == preset,
+                        onClick = { GlassSettings.update(context, preset) },
+                    )
+                }
+            }
+
+            // Ambient Wallpaper
+            StudioSectionLabel("Backdrop")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Wallpaper.entries.forEach { wp ->
+                    GlassChip(
+                        label = wp.name,
+                        selected = GlassSettings.wallpaper == wp,
+                        onClick = { GlassSettings.updateWallpaper(context, wp) },
+                    )
+                }
+            }
+        }
+
+        // Motion Springs
+        StudioSectionLabel("Motion Springs")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val motionOptions = listOf(
+                "Calm" to MotionStyle.Calm,
+                "Normal" to MotionStyle.Normal,
+                "Bouncy" to MotionStyle.Bouncy,
+                "Jelly" to MotionStyle.Jelly,
+            )
+            motionOptions.forEach { (label, style) ->
+                GlassChip(
+                    label = label,
+                    selected = MotionSettings.style == style,
+                    onClick = { MotionSettings.update(context, style) },
+                )
+            }
+        }
+
+        // Typography
+        StudioSectionLabel("Typography")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GlassChip(
+                label = "Outfit Studio",
+                selected = !AppFont.system,
+                onClick = { AppFont.update(context, false) },
+            )
+            GlassChip(
+                label = "System",
+                selected = AppFont.system,
+                onClick = { AppFont.update(context, true) },
+            )
+        }
+
+        // Tactile Haptics
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Tactile Haptics",
+                    style = ClearType.BodyStrong,
+                    color = clear.ink,
+                )
+                Text(
+                    text = "Crisp studio feedback on glass controls",
+                    style = ClearType.Caption,
+                    color = clear.inkSoft,
+                )
+            }
+            GlassToggle(
+                checked = GlassSettings.haptics,
+                onCheckedChange = { GlassSettings.updateHaptics(context, it) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioSectionLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        style = ClearType.Caption,
+        color = clear.inkFaint,
+        letterSpacing = 0.8.sp,
+    )
 }
