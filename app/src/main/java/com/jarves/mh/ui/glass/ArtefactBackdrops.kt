@@ -30,10 +30,12 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 val LocalBackdrop = staticCompositionLocalOf<Backdrop> { emptyBackdrop() }
 
 /**
- * Artefact GlassStage:
+ * Artefact GlassStage 3-layer architecture:
  * 1. Wallpaper layer (recorded into wallBackdrop)
- * 2. Screen content layer (recorded into contentBackdrop)
- * 3. Floating chrome layer sampling combined(wallBackdrop, contentBackdrop)
+ * 2. Screen content layer (receives wallBackdrop via LocalBackdrop so in-content glass cards refract the wallpaper,
+ *    and is itself recorded into contentBackdrop)
+ * 3. Floating chrome layer sampling combined(wallBackdrop, contentBackdrop) so floating docks, headers, and pills
+ *    refract both the wallpaper and the scrolling content underneath.
  */
 @Composable
 fun GlassStage(
@@ -53,12 +55,14 @@ fun GlassStage(
                 .matchParentSize()
                 .layerBackdrop(wallBackdrop),
         )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .layerBackdrop(contentBackdrop),
-            content = content,
-        )
+        CompositionLocalProvider(LocalBackdrop provides wallBackdrop) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .layerBackdrop(contentBackdrop),
+                content = content,
+            )
+        }
         CompositionLocalProvider(LocalBackdrop provides combined) {
             Box(
                 modifier = Modifier.matchParentSize(),
@@ -69,7 +73,7 @@ fun GlassStage(
 }
 
 /**
- * Procedural Artefact backdrop supporting Minimal (default), Aurora, and Liquid wallpapers,
+ * Procedural Artefact backdrop supporting Aurora (default), Liquid, and Minimal wallpapers,
  * plus instant flat fallback in Clean mode. All radial glows use eased 5-stop alpha ramps
  * (1.00, 0.72, 0.34, 0.09, 0.00) so no hard Mach bands ever appear.
  */
@@ -105,35 +109,43 @@ fun ArtefactWallpaper(
 
                 val overlays: List<Brush> = when (wallpaper) {
                     Wallpaper.Minimal -> {
-                        val glowColor = if (c.dark) Color(0xFF94A3B8) else Color.White
-                        val peak = if (c.dark) 0.06f else 0.48f
+                        val glowColor = if (c.dark) Color(0xFF64748B) else Color.White
+                        val peak = if (c.dark) 0.14f else 0.56f
                         listOf(
                             easedRadial(
                                 color = glowColor,
                                 peakAlpha = peak,
-                                center = Offset(w * 0.50f, h * 0.06f),
-                                radius = minDim * 0.95f,
+                                center = Offset(w * 0.50f, h * 0.08f),
+                                radius = minDim * 0.96f,
+                            ),
+                            easedRadial(
+                                color = if (c.dark) Color(0xFF1E3A5F) else Color(0xFFDCE7F9),
+                                peakAlpha = if (c.dark) 0.12f else 0.28f,
+                                center = Offset(w * 0.85f, h * 0.86f),
+                                radius = minDim * 0.85f,
                             ),
                         )
                     }
                     Wallpaper.Aurora -> {
                         val centers = listOf(
-                            Offset(w * 0.08f, h * 0.14f),
-                            Offset(w * 0.92f, h * 0.24f),
-                            Offset(w * 0.16f, h * 0.64f),
-                            Offset(w * 0.84f, h * 0.76f),
-                            Offset(w * 0.50f, h * 0.44f),
+                            Offset(w * 0.10f, h * 0.12f),
+                            Offset(w * 0.90f, h * 0.22f),
+                            Offset(w * 0.14f, h * 0.62f),
+                            Offset(w * 0.86f, h * 0.78f),
+                            Offset(w * 0.50f, h * 0.42f),
                         )
+                        val radii = listOf(0.86f, 0.82f, 0.88f, 0.84f, 0.72f)
                         c.blooms.take(centers.size).mapIndexed { i, (col, alpha) ->
-                            easedRadial(col, alpha, centers[i], minDim * 0.78f)
+                            easedRadial(col, alpha, centers[i], minDim * radii[i])
                         }
                     }
                     Wallpaper.Liquid -> {
-                        val orbAlpha = if (c.dark) 0.16f else 0.14f
+                        val orbAlpha = if (c.dark) 0.28f else 0.22f
                         listOf(
-                            easedRadial(Candy.Sky, orbAlpha, Offset(w * 0.18f, h * 0.18f), minDim * 0.72f),
-                            easedRadial(Candy.Grape, orbAlpha * 0.85f, Offset(w * 0.86f, h * 0.32f), minDim * 0.76f),
-                            easedRadial(Candy.Mint, orbAlpha * 0.75f, Offset(w * 0.24f, h * 0.82f), minDim * 0.78f),
+                            easedRadial(Candy.Sky, orbAlpha, Offset(w * 0.14f, h * 0.14f), minDim * 0.78f),
+                            easedRadial(Candy.Grape, orbAlpha * 0.92f, Offset(w * 0.88f, h * 0.28f), minDim * 0.80f),
+                            easedRadial(Candy.Mint, orbAlpha * 0.85f, Offset(w * 0.18f, h * 0.78f), minDim * 0.82f),
+                            easedRadial(Candy.Bubblegum, orbAlpha * 0.58f, Offset(w * 0.84f, h * 0.84f), minDim * 0.72f),
                         )
                     }
                 }
@@ -158,10 +170,10 @@ fun EasedTopScrim(
     val base = clear.wall.first()
     val brush = remember(base) {
         Brush.verticalGradient(
-            0.00f to base.copy(alpha = 0.94f),
-            0.28f to base.copy(alpha = 0.72f),
-            0.56f to base.copy(alpha = 0.34f),
-            0.80f to base.copy(alpha = 0.09f),
+            0.00f to base.copy(alpha = 0.88f),
+            0.28f to base.copy(alpha = 0.64f),
+            0.56f to base.copy(alpha = 0.30f),
+            0.80f to base.copy(alpha = 0.08f),
             1.00f to Color.Transparent,
         )
     }

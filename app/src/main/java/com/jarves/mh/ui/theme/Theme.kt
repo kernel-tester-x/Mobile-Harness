@@ -15,6 +15,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -54,14 +55,13 @@ import com.jarves.mh.ui.glass.GlassSettings
 import com.jarves.mh.ui.glass.LocalBackdrop
 import com.jarves.mh.ui.glass.MotionSettings
 import com.jarves.mh.ui.glass.ProvideGlassHaptics
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.jarves.mh.ui.glass.SystemAccessibility
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /**
  * Artefact semantic Candy accents (identical in Light and Dark themes).
- * Reserved strictly for primary action pills, active toggles, and status indicators.
+ * Reserved for primary action pills, active toggles, refraction accents, and status indicators.
  */
 object Candy {
     val Sky = Color(0xFF0A84FF)
@@ -74,14 +74,14 @@ object Candy {
     val Bubblegum = Color(0xFFFF4F8B)
 }
 
-// Preserved semantic aliases mapped cleanly onto Artefact Minimal Studio + Candy accents
+// Semantic aliases mapped cleanly onto Artefact Atmospheric Studio + Candy accents
 val PocketOrange = Candy.Sky
 val PocketBlue = Candy.Grape
 val PocketGreen = Candy.Lime
-val PocketBackground = Color(0xFF0A0C10)
-val PocketSurface = Color(0xFF171B23)
-val PocketSurfaceVariant = Color(0xFF1E2330)
-val PocketOutline = Color(0xFF2D3546)
+val PocketBackground = Color(0xFF060913)
+val PocketSurface = Color(0xFF12192B)
+val PocketSurfaceVariant = Color(0xFF1A233A)
+val PocketOutline = Color(0xFF334155)
 
 @Immutable
 data class CardTone(val top: Color, val bottom: Color, val ink: Color, val accent: Color)
@@ -120,62 +120,62 @@ private val InkLight = Color(0xFF0F172A)
 private val InkDark = Color(0xFFF1F5F9)
 
 private val LightTones = mapOf(
-    Tone.Studio to CardTone(Color(0xFFFFFFFF).copy(alpha = 0.92f), Color(0xFFF3F5F9).copy(alpha = 0.88f), InkLight, Color(0xFF475569)),
-    Tone.Elevated to CardTone(Color(0xFFFFFFFF).copy(alpha = 0.96f), Color(0xFFF5F7FB).copy(alpha = 0.92f), InkLight, Color(0xFF334155)),
-    Tone.Sky to CardTone(Color(0xFFFAFCFF).copy(alpha = 0.94f), Color(0xFFEEF4FC).copy(alpha = 0.90f), InkLight, Candy.Sky),
-    Tone.Mint to CardTone(Color(0xFFF8FEFC).copy(alpha = 0.94f), Color(0xFFEDF8F5).copy(alpha = 0.90f), InkLight, Candy.Mint),
+    Tone.Studio to CardTone(Color(0xFFFFFFFF).copy(alpha = 0.72f), Color(0xFFF1F5FC).copy(alpha = 0.62f), InkLight, Color(0xFF475569)),
+    Tone.Elevated to CardTone(Color(0xFFFFFFFF).copy(alpha = 0.80f), Color(0xFFEEF3FC).copy(alpha = 0.68f), InkLight, Candy.Sky),
+    Tone.Sky to CardTone(Color(0xFFF7FBFF).copy(alpha = 0.78f), Color(0xFFE6F0FF).copy(alpha = 0.66f), InkLight, Candy.Sky),
+    Tone.Mint to CardTone(Color(0xFFF4FEFC).copy(alpha = 0.78f), Color(0xFFE3F7F3).copy(alpha = 0.66f), InkLight, Candy.Mint),
 )
 
 private val DarkTones = mapOf(
-    Tone.Studio to CardTone(Color(0xFF171B23), Color(0xFF11141B), InkDark, Color(0xFF94A3B8)),
-    Tone.Elevated to CardTone(Color(0xFF1B202B), Color(0xFF141821), InkDark, Color(0xFFCBD5E1)),
-    Tone.Sky to CardTone(Color(0xFF171D28), Color(0xFF11151E), InkDark, Candy.Sky),
-    Tone.Mint to CardTone(Color(0xFF151E22), Color(0xFF10161A), InkDark, Candy.Mint),
+    Tone.Studio to CardTone(Color(0xFF161F33).copy(alpha = 0.62f), Color(0xFF0E1424).copy(alpha = 0.56f), InkDark, Color(0xFF94A3B8)),
+    Tone.Elevated to CardTone(Color(0xFF1C2740).copy(alpha = 0.68f), Color(0xFF11192B).copy(alpha = 0.60f), InkDark, Candy.Sky),
+    Tone.Sky to CardTone(Color(0xFF152540).copy(alpha = 0.68f), Color(0xFF0E182D).copy(alpha = 0.60f), InkDark, Candy.Sky),
+    Tone.Mint to CardTone(Color(0xFF11262D).copy(alpha = 0.68f), Color(0xFF0C1A20).copy(alpha = 0.60f), InkDark, Candy.Mint),
 )
 
 val LightClear = ClearColors(
     dark = false,
-    wall = listOf(Color(0xFFF6F7F9), Color(0xFFEDEFF4), Color(0xFFF3F5F8)),
+    wall = listOf(Color(0xFFF2F6FC), Color(0xFFE8EFFA), Color(0xFFF3F6FB)),
     blooms = listOf(
-        Color(0xFFFFFFFF) to 0.44f,
-        Color(0xFFDCE4F2) to 0.24f,
-        Color(0xFFE2E8F0) to 0.20f,
-        Color(0xFFCBD5E1) to 0.14f,
-        Color(0xFFFFFFFF) to 0.18f,
+        Color(0xFFFFFFFF) to 0.58f,
+        Color(0xFF93C5FD) to 0.30f,
+        Color(0xFFC4B5FD) to 0.24f,
+        Color(0xFF99F6E4) to 0.22f,
+        Color(0xFFFFFFFF) to 0.28f,
     ),
     hero = InkLight,
     ink = InkLight,
-    inkSoft = InkLight.copy(alpha = 0.64f),
-    inkFaint = InkLight.copy(alpha = 0.40f),
-    line = InkLight.copy(alpha = 0.08f),
-    glass = Color.White.copy(alpha = 0.56f),
-    rim = InkLight.copy(alpha = 0.10f),
-    frost = Color(0xFFF8FAFC).copy(alpha = 0.90f),
-    desk = Color(0xFFF1F4F8),
-    capsule = Color(0xFF0F172A).copy(alpha = 0.10f),
+    inkSoft = InkLight.copy(alpha = 0.66f),
+    inkFaint = InkLight.copy(alpha = 0.42f),
+    line = InkLight.copy(alpha = 0.09f),
+    glass = Color.White.copy(alpha = 0.58f),
+    rim = Color.White.copy(alpha = 0.72f),
+    frost = Color(0xFFF8FAFC).copy(alpha = 0.88f),
+    desk = Color(0xFFF1F5F9),
+    capsule = Color(0xFFFFFFFF).copy(alpha = 0.68f),
     tones = LightTones,
 )
 
 val DarkClear = ClearColors(
     dark = true,
-    wall = listOf(Color(0xFF0A0C10), Color(0xFF0F1218), Color(0xFF0A0C10)),
+    wall = listOf(Color(0xFF060913), Color(0xFF0B1224), Color(0xFF070B16)),
     blooms = listOf(
-        Color(0xFF283548) to 0.16f,
-        Color(0xFF1E293B) to 0.14f,
-        Color(0xFF334155) to 0.10f,
-        Color(0xFF1E293B) to 0.12f,
-        Color(0xFFE2E8F0) to 0.03f,
+        Color(0xFF2563EB) to 0.26f,
+        Color(0xFF0EA5E9) to 0.22f,
+        Color(0xFF6366F1) to 0.20f,
+        Color(0xFF00BFB3) to 0.18f,
+        Color(0xFFE2E8F0) to 0.05f,
     ),
     hero = InkDark,
     ink = InkDark,
-    inkSoft = InkDark.copy(alpha = 0.64f),
-    inkFaint = InkDark.copy(alpha = 0.40f),
-    line = InkDark.copy(alpha = 0.09f),
-    glass = Color(0xFFE2E8F0).copy(alpha = 0.08f),
-    rim = Color.White.copy(alpha = 0.14f),
-    frost = Color(0xFF141820).copy(alpha = 0.92f),
-    desk = Color(0xFF0A0C10),
-    capsule = Color(0xFF12161F).copy(alpha = 0.72f),
+    inkSoft = InkDark.copy(alpha = 0.68f),
+    inkFaint = InkDark.copy(alpha = 0.44f),
+    line = Color.White.copy(alpha = 0.11f),
+    glass = Color(0xFFCBD5E1).copy(alpha = 0.10f),
+    rim = Color.White.copy(alpha = 0.22f),
+    frost = Color(0xFF0E1526).copy(alpha = 0.88f),
+    desk = Color(0xFF080B12),
+    capsule = Color(0xFF10182B).copy(alpha = 0.62f),
     tones = DarkTones,
 )
 
@@ -319,71 +319,71 @@ object KintixMotion {
     }
 }
 
-// Mode A: Minimal Studio Dark — single cool-slate neutral temperature + Candy accents
+// Atmospheric Studio Dark — deep midnight indigo-slate + Candy accents
 private val DarkColors = darkColorScheme(
     primary = Candy.Sky,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF162742),
+    primaryContainer = Color(0xFF152C4E),
     onPrimaryContainer = Color(0xFFD6E8FF),
     secondary = Color(0xFF94A3B8),
     onSecondary = Color(0xFF0F172A),
-    secondaryContainer = Color(0xFF1E2430),
+    secondaryContainer = Color(0xFF1A2338),
     onSecondaryContainer = Color(0xFFE2E8F0),
     tertiary = Candy.Mint,
     onTertiary = Color(0xFF042623),
-    tertiaryContainer = Color(0xFF102D2C),
+    tertiaryContainer = Color(0xFF0E2F31),
     onTertiaryContainer = Color(0xFFBDF5F0),
     error = Candy.Tomato,
     onError = Color.White,
-    errorContainer = Color(0xFF3A1A1A),
+    errorContainer = Color(0xFF3E181D),
     onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF0A0C10),
+    background = Color(0xFF060913),
     onBackground = InkDark,
-    surface = Color(0xFF11141B),
+    surface = Color(0xFF0E1526),
     onSurface = InkDark,
-    surfaceVariant = Color(0xFF1A1F2A),
+    surfaceVariant = Color(0xFF172136),
     onSurfaceVariant = Color(0xFF94A3B8),
-    surfaceContainerLowest = Color(0xFF0A0C10),
-    surfaceContainerLow = Color(0xFF11141B),
-    surfaceContainer = Color(0xFF171B23),
-    surfaceContainerHigh = Color(0xFF1D222D),
-    surfaceContainerHighest = Color(0xFF252B38),
-    outline = Color(0xFF334155),
-    outlineVariant = Color(0xFF232936),
-    scrim = Color(0xFF05070A),
+    surfaceContainerLowest = Color(0xFF060913),
+    surfaceContainerLow = Color(0xFF0E1526),
+    surfaceContainer = Color(0xFF131C30),
+    surfaceContainerHigh = Color(0xFF1A253D),
+    surfaceContainerHighest = Color(0xFF23304D),
+    outline = Color(0xFF3B4C6B),
+    outlineVariant = Color(0xFF25324B),
+    scrim = Color(0xFF04060C),
 )
 
-// Mode A: Minimal Studio Light — single cool-alabaster neutral temperature + Candy accents
+// Atmospheric Studio Light — crisp glacier alabaster + Candy accents
 private val LightColors = lightColorScheme(
     primary = Candy.Sky,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDFEEFF),
+    primaryContainer = Color(0xFFDBEAFE),
     onPrimaryContainer = Color(0xFF082752),
     secondary = Color(0xFF475569),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE8EDF5),
+    secondaryContainer = Color(0xFFE5EDF9),
     onSecondaryContainer = InkLight,
     tertiary = Candy.Mint,
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD6F7F4),
+    tertiaryContainer = Color(0xFFD2F6F2),
     onTertiaryContainer = Color(0xFF032D2A),
     error = Candy.Tomato,
     onError = Color.White,
     errorContainer = Color(0xFFFFE4E2),
     onErrorContainer = Color(0xFF4F100D),
-    background = Color(0xFFF3F5F8),
+    background = Color(0xFFF2F6FC),
     onBackground = InkLight,
     surface = Color(0xFFFFFFFF),
     onSurface = InkLight,
-    surfaceVariant = Color(0xFFE8ECF3),
+    surfaceVariant = Color(0xFFE6EDF8),
     onSurfaceVariant = Color(0xFF475569),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF6F7FA),
+    surfaceContainerLow = Color(0xFFF6F9FE),
     surfaceContainer = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFF0F3F8),
-    surfaceContainerHighest = Color(0xFFE5EAF2),
+    surfaceContainerHigh = Color(0xFFEEF4FC),
+    surfaceContainerHighest = Color(0xFFE2EBF8),
     outline = Color(0xFF94A3B8),
-    outlineVariant = Color(0xFFD8E0EC),
+    outlineVariant = Color(0xFFD2DFEE),
     scrim = Color(0xFF0F172A),
 )
 
@@ -394,7 +394,7 @@ internal fun harmonizeDynamicColorScheme(base: ColorScheme, isDark: Boolean): Co
             scrim = lerp(base.primaryContainer, Color(0xFF0F172A), 0.7f),
         )
     }
-    val slateFloor = lerp(Color(0xFF0A0C10), base.primary, 0.05f)
+    val slateFloor = lerp(Color(0xFF060913), base.primary, 0.06f)
     fun liftSurface(color: Color, minFactor: Float): Color {
         val floor = lerp(slateFloor, base.surfaceContainerHigh, minFactor * 0.3f)
         return if (color.luminance() < 0.018f) lerp(color, floor, 0.65f) else lerp(color, floor, 0.22f)
@@ -407,7 +407,7 @@ internal fun harmonizeDynamicColorScheme(base: ColorScheme, isDark: Boolean): Co
         surfaceContainer = liftSurface(base.surfaceContainer, 0.45f),
         surfaceContainerHigh = liftSurface(base.surfaceContainerHigh, 0.65f),
         surfaceContainerHighest = liftSurface(base.surfaceContainerHighest, 0.85f),
-        scrim = Color(0xFF05070A),
+        scrim = Color(0xFF04060C),
     )
 }
 
@@ -471,11 +471,11 @@ val ExpressiveTypography: Typography
     }
 
 val ExpressiveShapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(24.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(20.dp),
+    medium = RoundedCornerShape(26.dp),
+    large = RoundedCornerShape(30.dp),
+    extraLarge = RoundedCornerShape(36.dp),
 )
 
 enum class AppThemeMode { SYSTEM, DARK, LIGHT }
@@ -489,7 +489,7 @@ fun ClearTheme(
     val base = if (dark) DarkClear else LightClear
     val colors = remember(base, cleanAppearance) {
         if (cleanAppearance) {
-            val paper = if (dark) Color(0xFF171B23) else Color.White
+            val paper = if (dark) Color(0xFF141923) else Color.White
             val canvas = if (dark) Color(0xFF0A0C10) else Color(0xFFF3F5F8)
             val neutral = CardTone(paper, paper, base.ink, base.tone(Tone.Studio).accent)
             base.copy(
@@ -498,6 +498,7 @@ fun ClearTheme(
                 wall = listOf(canvas, canvas),
                 glass = paper,
                 frost = paper,
+                capsule = paper,
                 tones = Tone.entries.associateWith { neutral },
             )
         } else {
@@ -559,8 +560,28 @@ fun PocketTheme(
         }
     }
 
-    val effectiveScheme = remember(colorScheme, ClearAppearance.clean) {
-        if (ClearAppearance.clean) colorScheme else colorScheme.copy(background = Color.Transparent)
+    // In Liquid Glass mode, make Material 3 background transparent and surface containers translucent
+    // glass-tinted layers so EVERY screen (Projects, Agent, Workspace, Terminal, Settings) reveals
+    // the live Aurora/Liquid ArtefactWallpaper underneath. In Clean mode, restore crisp solid surfaces.
+    val effectiveScheme = remember(colorScheme, ClearAppearance.clean, isDark) {
+        if (ClearAppearance.clean) {
+            colorScheme
+        } else {
+            val sAlpha = if (isDark) 0.64f else 0.76f
+            val cAlpha = if (isDark) 0.68f else 0.78f
+            val hiAlpha = if (isDark) 0.74f else 0.84f
+            colorScheme.copy(
+                background = Color.Transparent,
+                surface = colorScheme.surface.copy(alpha = sAlpha),
+                surfaceVariant = colorScheme.surfaceVariant.copy(alpha = sAlpha),
+                surfaceContainerLowest = colorScheme.surfaceContainerLowest.copy(alpha = 0.50f),
+                surfaceContainerLow = colorScheme.surfaceContainerLow.copy(alpha = sAlpha),
+                surfaceContainer = colorScheme.surfaceContainer.copy(alpha = cAlpha),
+                surfaceContainerHigh = colorScheme.surfaceContainerHigh.copy(alpha = hiAlpha),
+                surfaceContainerHighest = colorScheme.surfaceContainerHighest.copy(alpha = hiAlpha),
+                outlineVariant = if (isDark) Color.White.copy(alpha = 0.14f) else Color(0xFF0F172A).copy(alpha = 0.10f),
+            )
+        }
     }
     ClearTheme(dark = isDark, cleanAppearance = ClearAppearance.clean) {
         ProvideGlassHaptics {
