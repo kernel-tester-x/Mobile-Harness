@@ -1,14 +1,12 @@
 package com.jarves.mh.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,17 +35,12 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -64,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -81,13 +74,22 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jarves.mh.R
+import com.jarves.mh.ui.glass.Capsule
+import com.jarves.mh.ui.glass.Feel
+import com.jarves.mh.ui.glass.Squircle
+import com.jarves.mh.ui.glass.artefactGlass
+import com.jarves.mh.ui.glass.rememberFeel
 import com.jarves.mh.ui.theme.AppThemeMode
+import com.jarves.mh.ui.theme.Candy
+import com.jarves.mh.ui.theme.ClearType
 import com.jarves.mh.ui.theme.ExpressiveMonoFontFamily
 import com.jarves.mh.ui.theme.PocketGreen
+import com.jarves.mh.ui.theme.clear
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -114,6 +116,8 @@ fun TerminalScreen(
     showQuickCommands: Boolean = true,
     compactHeader: Boolean = false,
 ) {
+    val feel = rememberFeel()
+    val c = clear
     var commandInput by remember { mutableStateOf(TextFieldValue()) }
     var commandHistory by remember { mutableStateOf(emptyList<String>()) }
     var historyIndex by remember { mutableStateOf(-1) }
@@ -134,6 +138,7 @@ fun TerminalScreen(
     }
     val submitCommand = {
         if (commandInput.text.isNotBlank()) {
+            feel(Feel.Tap)
             val submitted = commandInput.text
             if (isRunning) {
                 onInput(submitted)
@@ -177,47 +182,72 @@ fun TerminalScreen(
     )
 
     Scaffold(
-        containerColor = if (compactHeader) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         modifier = if (compactHeader) Modifier else Modifier.statusBarsPadding(),
         topBar = {
             if (compactHeader) {
                 Column {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f), RoundedCornerShape(12.dp)),
+                                .size(38.dp)
+                                .artefactGlass(
+                                    shape = Squircle(13.dp),
+                                    wash = Candy.Sky.copy(alpha = 0.16f),
+                                    blur = 8.dp,
+                                    lensHeight = 8.dp,
+                                    lensAmount = 12.dp,
+                                    rimColor = Candy.Sky.copy(alpha = 0.40f),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Default.Terminal, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Terminal, contentDescription = null, tint = Candy.Sky, modifier = Modifier.size(18.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(title, style = ClearType.BodyStrong, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(subtitle, style = ClearType.Caption, color = c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (isRunning) {
                             (onStop ?: onInterrupt)?.let { stop ->
-                                TerminalStopChip(onClick = stop)
+                                TerminalStopChip(onClick = {
+                                    feel(Feel.Reject)
+                                    stop()
+                                })
                                 Spacer(Modifier.width(6.dp))
                             }
                         }
-                        IconButton(onClick = onClear, modifier = Modifier.minimumInteractiveComponentSize().testTag("terminal_clear_button")) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.ws_terminal_clear_output), modifier = Modifier.size(20.dp))
+                        IconButton(
+                            onClick = {
+                                feel(Feel.Tap)
+                                onClear()
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("terminal_clear_button"),
+                        ) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.ws_terminal_clear_output), tint = c.inkSoft, modifier = Modifier.size(20.dp))
                         }
                         if (showThemeAction) {
-                            IconButton(onClick = onToggleTheme, modifier = Modifier.minimumInteractiveComponentSize()) {
+                            IconButton(
+                                onClick = {
+                                    feel(Feel.Tick)
+                                    onToggleTheme()
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
                                 Icon(
                                     if (themeMode == AppThemeMode.DARK) Icons.Default.LightMode else Icons.Default.DarkMode,
                                     contentDescription = stringResource(R.string.theme_toggle),
+                                    tint = c.inkSoft,
                                 )
                             }
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                    HorizontalDivider(color = c.line)
                 }
             } else {
                 TopAppBar(
@@ -226,49 +256,66 @@ fun TerminalScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .background(
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                                        shape = RoundedCornerShape(12.dp),
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
-                                        shape = RoundedCornerShape(12.dp),
+                                    .size(38.dp)
+                                    .artefactGlass(
+                                        shape = Squircle(13.dp),
+                                        wash = Candy.Sky.copy(alpha = 0.16f),
+                                        blur = 8.dp,
+                                        lensHeight = 8.dp,
+                                        lensAmount = 12.dp,
+                                        rimColor = Candy.Sky.copy(alpha = 0.40f),
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Terminal,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = Candy.Sky,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
                             Spacer(Modifier.width(12.dp))
                             Column {
-                                Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineSmall)
-                                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(title, style = ClearType.Title, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(subtitle, style = ClearType.Caption, color = c.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     },
                     actions = {
                         if (isRunning) {
-                            (onStop ?: onInterrupt)?.let { stop -> TerminalStopChip(onClick = stop) }
+                            (onStop ?: onInterrupt)?.let { stop ->
+                                TerminalStopChip(onClick = {
+                                    feel(Feel.Reject)
+                                    stop()
+                                })
+                            }
                         }
-                        IconButton(onClick = onClear, modifier = Modifier.minimumInteractiveComponentSize().testTag("terminal_clear_button")) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.ws_terminal_clear_output))
+                        IconButton(
+                            onClick = {
+                                feel(Feel.Tap)
+                                onClear()
+                            },
+                            modifier = Modifier.minimumInteractiveComponentSize().testTag("terminal_clear_button"),
+                        ) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.ws_terminal_clear_output), tint = c.inkSoft)
                         }
                         if (showThemeAction) {
-                            IconButton(onClick = onToggleTheme, modifier = Modifier.minimumInteractiveComponentSize()) {
+                            IconButton(
+                                onClick = {
+                                    feel(Feel.Tick)
+                                    onToggleTheme()
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
+                            ) {
                                 Icon(
                                     if (themeMode == AppThemeMode.DARK) Icons.Default.LightMode else Icons.Default.DarkMode,
                                     contentDescription = stringResource(R.string.theme_toggle),
+                                    tint = c.inkSoft,
                                 )
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 )
             }
         },
@@ -285,29 +332,39 @@ fun TerminalScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     quickCommands.forEach { cmd ->
-                        AssistChip(
-                            onClick = { onRun(cmd) },
-                            shape = CircleShape,
-                            colors = AssistChipDefaults.assistChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                labelColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                            label = {
-                                Text(
-                                    cmd,
-                                    fontFamily = ExpressiveMonoFontFamily,
-                                    fontSize = 11.sp,
+                        Box(
+                            modifier = Modifier
+                                .artefactGlass(
+                                    shape = Capsule,
+                                    wash = if (c.dark) c.capsule else c.glass,
+                                    blur = 8.dp,
+                                    lensHeight = 6.dp,
+                                    lensAmount = 10.dp,
+                                    rimColor = c.rim,
                                 )
-                            },
-                        )
+                                .clickable {
+                                    feel(Feel.Tap)
+                                    onRun(cmd)
+                                }
+                                .padding(horizontal = 13.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = cmd,
+                                fontFamily = ExpressiveMonoFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = c.ink,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
             }
 
             val isDark = when (themeMode) {
@@ -315,20 +372,25 @@ fun TerminalScreen(
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
-            val terminalBg = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+            val terminalWash = if (isDark) Color(0xFF0A0F1D).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.76f)
             val promptGreen = if (isDark) PocketGreen else Color(0xFF0D7A3E)
-            val commandTextColor = if (isDark) Color(0xFFF0F6FC) else MaterialTheme.colorScheme.onSurface
-            val outputTextColor = if (isDark) Color(0xFFD5DCE8) else MaterialTheme.colorScheme.onSurface
-            val emptyStateColor = if (isDark) Color(0xFF94A0B8) else MaterialTheme.colorScheme.onSurfaceVariant
+            val commandTextColor = if (isDark) Color(0xFFF0F6FC) else c.ink
+            val outputTextColor = if (isDark) Color(0xFFD5DCE8) else c.ink
+            val emptyStateColor = if (isDark) Color(0xFF94A3B8) else c.inkSoft
 
-            Surface(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                color = terminalBg,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.55f else 0.85f)),
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .artefactGlass(
+                        shape = Squircle(26.dp),
+                        wash = terminalWash,
+                        blur = 14.dp,
+                        lensHeight = 12.dp,
+                        lensAmount = 16.dp,
+                        rimColor = if (isDark) c.rim else c.line,
+                    ),
             ) {
                 Column(
                     modifier = Modifier
@@ -357,7 +419,7 @@ fun TerminalScreen(
                                             fontFamily = ExpressiveMonoFontFamily,
                                             fontSize = 12.sp,
                                             lineHeight = 18.sp,
-                                            color = if (item.exitCode != 0) MaterialTheme.colorScheme.error else outputTextColor,
+                                            color = if (item.exitCode != 0) Candy.Tomato else outputTextColor,
                                             modifier = Modifier.padding(start = 8.dp),
                                         )
                                     }
@@ -456,32 +518,43 @@ fun TerminalScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 10.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TerminalKeyButton("↑", stringResource(R.string.ws_terminal_previous_command)) {
+                    feel(Feel.Tick)
                     commandHistory.getOrNull(if (historyIndex < 0) commandHistory.lastIndex else (historyIndex - 1).coerceAtLeast(0))?.let {
                         historyIndex = if (historyIndex < 0) commandHistory.lastIndex else (historyIndex - 1).coerceAtLeast(0)
                         commandInput = TextFieldValue(it, TextRange(it.length))
                     }
                 }
                 TerminalKeyButton("↓", stringResource(R.string.ws_terminal_next_command)) {
+                    feel(Feel.Tick)
                     if (historyIndex >= 0) {
                         historyIndex = (historyIndex + 1).takeIf { it < commandHistory.size } ?: -1
                         commandInput = TextFieldValue(commandHistory.getOrNull(historyIndex) ?: "", TextRange((commandHistory.getOrNull(historyIndex) ?: "").length))
                     }
                 }
                 TerminalIconKeyButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.ws_terminal_cursor_left)) {
+                    feel(Feel.Tick)
                     commandInput = commandInput.copy(selection = TextRange((commandInput.selection.start - 1).coerceAtLeast(0)))
                 }
                 TerminalIconKeyButton(Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.ws_terminal_cursor_right)) {
+                    feel(Feel.Tick)
                     commandInput = commandInput.copy(selection = TextRange((commandInput.selection.end + 1).coerceAtMost(commandInput.text.length)))
                 }
-                TerminalKeyButton("ALT", stringResource(R.string.ws_terminal_alt_modifier), active = altActive, fixedWidth = true) { altActive = !altActive }
-                TerminalKeyButton("ESC", stringResource(R.string.ws_terminal_escape)) { commandInput = TextFieldValue() }
+                TerminalKeyButton("ALT", stringResource(R.string.ws_terminal_alt_modifier), active = altActive, fixedWidth = true) {
+                    feel(Feel.Tick)
+                    altActive = !altActive
+                }
+                TerminalKeyButton("ESC", stringResource(R.string.ws_terminal_escape)) {
+                    feel(Feel.Tap)
+                    commandInput = TextFieldValue()
+                }
                 TerminalKeyButton("CTRL", stringResource(R.string.ws_terminal_ctrl_modifier), active = ctrlActive, fixedWidth = true) {
+                    feel(Feel.Tick)
                     ctrlActive = !ctrlActive
                     if (ctrlActive) openTerminalKeyboard()
                 }
@@ -498,28 +571,31 @@ private fun TerminalKeyButton(
     fixedWidth: Boolean = false,
     onClick: () -> Unit,
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        shape = CircleShape,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+    val c = clear
+    Box(
         modifier = Modifier
             .height(38.dp)
-            .then(if (fixedWidth) Modifier.width(82.dp) else Modifier),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-            contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        ),
-        border = BorderStroke(
-            1.dp,
-            if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-        ),
+            .then(if (fixedWidth) Modifier.width(82.dp) else Modifier)
+            .artefactGlass(
+                shape = Capsule,
+                wash = if (active) Candy.Sky.copy(alpha = 0.85f) else if (c.dark) c.capsule else c.glass,
+                blur = 8.dp,
+                lensHeight = 6.dp,
+                lensAmount = 10.dp,
+                rimColor = if (active) Color.White.copy(alpha = 0.45f) else c.rim,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
-            if (active) "$label ✓" else label,
+            text = if (active) "$label ✓" else label,
             fontFamily = ExpressiveMonoFontFamily,
             fontSize = 12.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) Color.White else c.ink,
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -530,23 +606,29 @@ private fun TerminalIconKeyButton(
     description: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        modifier = Modifier.size(38.dp),
+    val c = clear
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .artefactGlass(
+                shape = CircleShape,
+                wash = if (c.dark) c.capsule else c.glass,
+                blur = 8.dp,
+                lensHeight = 6.dp,
+                lensAmount = 10.dp,
+                rimColor = c.rim,
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description, modifier = Modifier.size(18.dp))
-        }
+        Icon(icon, contentDescription = description, tint = c.ink, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
 private fun TerminalCommandPrompt(promptPath: String, command: String, isDark: Boolean = true) {
     val promptGreen = if (isDark) PocketGreen else Color(0xFF0D7A3E)
-    val commandColor = if (isDark) Color(0xFFF0F6FC) else MaterialTheme.colorScheme.onSurface
+    val commandColor = if (isDark) Color(0xFFF0F6FC) else clear.ink
     val promptText = remember(promptPath, command, isDark) {
         buildAnnotatedString {
             withStyle(SpanStyle(color = promptGreen, fontWeight = FontWeight.Bold)) {
@@ -569,19 +651,32 @@ private fun TerminalCommandPrompt(promptPath: String, command: String, isDark: B
 
 @Composable
 private fun TerminalStopChip(onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    Box(
+        modifier = Modifier
+            .clip(Capsule)
+            .background(Candy.Tomato.copy(alpha = 0.22f))
+            .artefactGlass(
+                shape = Capsule,
+                wash = Candy.Tomato.copy(alpha = 0.24f),
+                blur = 6.dp,
+                lensHeight = 6.dp,
+                lensAmount = 10.dp,
+                rimColor = Candy.Tomato.copy(alpha = 0.55f),
+            )
+            .clickable(onClick = onClick)
+            .padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(15.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Stop, contentDescription = null, tint = Candy.Tomato, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.chat_stop), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.chat_stop),
+                style = ClearType.Caption,
+                fontWeight = FontWeight.Bold,
+                color = Candy.Tomato,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }

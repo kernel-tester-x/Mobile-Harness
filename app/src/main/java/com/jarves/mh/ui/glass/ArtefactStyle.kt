@@ -47,7 +47,8 @@ enum class Wallpaper {
 object GlassSettings {
     private const val PREFS = "artefact_glass"
 
-    var wallpaper: Wallpaper by mutableStateOf(Wallpaper.Minimal)
+    // Default to Aurora + Crystal so real Kyant lens refraction & chromatic aberration are immediately visible.
+    var wallpaper: Wallpaper by mutableStateOf(Wallpaper.Aurora)
     var style: ArtefactGlassStyle by mutableStateOf(ArtefactGlassStyle.Crystal)
     var haptics: Boolean by mutableStateOf(true)
     var reduceTransparency: Boolean by mutableStateOf(false)
@@ -80,8 +81,8 @@ object GlassSettings {
         haptics = p.getBoolean("haptics", true)
         reduceTransparency = p.getBoolean("reduceTransparency", SystemAccessibility.highContrast(context))
         wallpaper = runCatching {
-            Wallpaper.valueOf(p.getString("wallpaper", null) ?: "Minimal")
-        }.getOrDefault(Wallpaper.Minimal)
+            Wallpaper.valueOf(p.getString("wallpaper", null) ?: "Aurora")
+        }.getOrDefault(Wallpaper.Aurora)
         MotionSettings.load(context)
     }
 
